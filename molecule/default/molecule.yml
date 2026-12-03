@@ -1,7 +1,6 @@
 ---
 # Tests run on the Proxmox test lab: three real KVM VMs cloned from the lab
-# fleet onto the isolated labnet network — SELinux enforcing and firewalld
-# running, the paths containers could never exercise. One Elasticsearch node
+# fleet onto the isolated labnet network — SELinux enforcing, the paths containers could never exercise. One Elasticsearch node
 # plus two Kibana instances; the groups (elasticsearch, kibana) are what the
 # playbooks and inventory address. The driver connects as a sudo user, and
 # inventory/group_vars/all.yml sets ansible_become so the plays run as root.
