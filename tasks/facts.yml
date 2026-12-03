@@ -39,6 +39,15 @@
     _kb_is_running: "{{ (_kb_service_state.stdout | trim) == 'active' }}"
     _kb_target_version: "{{ kibana_version }}"
     _kb_status_url_fact: "{{ _kb_status_url }}"
+    # Per-host helpers the leader reads through hostvars when it delegates to
+    # another instance (never secrets).
+    _kb_status_ca_file_fact: >-
+      {{ _kb_server_ca_file
+         if (kibana_server_ssl_enabled | bool
+             and ((_kb_server_ca_content | length) > 0 or (_kb_server_ca_path | length) > 0))
+         else '' }}
+    _kb_package_repos_fact: "{{ _kb_package_repos }}"
+    _kb_keystore_state_file_fact: "{{ _kb_keystore_state_file }}"
     _kb_restart_required: false
 
 - name: Facts | Derive version facts

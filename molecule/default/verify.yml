@@ -63,10 +63,10 @@
         or test_stat.stat.pw_name != 'root'
         or test_stat.stat.gr_name != item.group
       loop:
-        - {path: /etc/kibana/kibana.yml, mode: "0660", group: kibana}
-        - {path: /etc/kibana/kibana.keystore, mode: "0660", group: kibana}
+        - {path: /etc/kibana/kibana.yml, mode: "0640", group: kibana}
+        - {path: /etc/kibana/kibana.keystore, mode: "0640", group: kibana}
         - {path: /etc/kibana/.ansible-keystore-state.json, mode: "0600", group: root}
-        - {path: /etc/kibana/node.options, mode: "0660", group: kibana}
+        - {path: /etc/kibana/node.options, mode: "0640", group: kibana}
         - {path: /etc/kibana/certs, mode: "0750", group: kibana}
         - {path: /etc/kibana/certs/kibana.crt, mode: "0644", group: kibana}
         - {path: /etc/kibana/certs/kibana.key, mode: "0640", group: kibana}

@@ -45,10 +45,20 @@
     (_kb_selinux_local.stdout | default('')) is not search(
       '^' ~ (item.key | regex_escape) ~ '\(/\.\*\)\?\s.*:' ~ (item.value | regex_escape) ~ ':', multiline=True)
 
+- name: SELinux | Check if contexts need relabeling
+  ansible.builtin.command:
+    argv: [/usr/sbin/restorecon, -n, -R, -F, "{{ item.key }}"]
+  loop: "{{ _kb_selinux_fcontexts | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: _kb_selinux_restorecon_check
+  changed_when: false
+  check_mode: false
+
 - name: SELinux | Apply the contexts
   ansible.builtin.command:
     argv: [/usr/sbin/restorecon, -R, -F, "{{ item.item.key }}"]
-  loop: "{{ _kb_selinux_fcontext.results | default([]) | selectattr('changed') | list }}"
+  loop: "{{ _kb_selinux_restorecon_check.results | selectattr('stdout') | list }}"
   loop_control:
     label: "{{ item.item.key }}"
   changed_when: true

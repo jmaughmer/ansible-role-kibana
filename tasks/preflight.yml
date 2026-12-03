@@ -82,12 +82,18 @@
       - _kb_node_roles | difference(_kb_valid_node_roles) | length == 0
       - (kibana_max_old_space_size_mb | string) is match('^([0-9]+)?$')
       - kibana_restart_batch_size | int >= 1
+      - (kibana_server_port | string) is match('^[0-9]+$')
+      - (kibana_server_port | int) >= 1 and (kibana_server_port | int) <= 65535
       - kibana_auth_providers is mapping
       - kibana_settings_extra is mapping
+      - kibana_environment is mapping
+      - kibana_keystore_entries is mapping
       - kibana_elasticsearch_hosts | length > 0
     fail_msg: >-
       kibana_node_roles must be a non-empty subset of {{ _kb_valid_node_roles }} (got {{ _kb_node_roles }}),
-      kibana_max_old_space_size_mb must be a number of MB, kibana_restart_batch_size >= 1, and
+      kibana_max_old_space_size_mb must be a number of MB, kibana_restart_batch_size >= 1,
+      kibana_server_port must be an integer port between 1 and 65535, kibana_auth_providers,
+      kibana_settings_extra, kibana_environment and kibana_keystore_entries must be mappings, and
       kibana_elasticsearch_hosts must not be empty (group '{{ kibana_elasticsearch_group }}').
     quiet: true
 

@@ -130,7 +130,7 @@ Enabled-state changes and content overrides made with `subscription-manager` are
 ```
 examples/
 ├── ansible.cfg                      # SSH settings for slow links, roles/collections paths
-├── requirements.yml                 # this role + ansible.posix
+├── requirements.yml                 # this role + required collections
 ├── playbook.yml
 └── inventory/
     ├── hosts.yml                    # kibana hosts (+ elasticsearch hosts to connect to)
@@ -162,7 +162,7 @@ To run the examples against your working copy instead of the published role, lin
 mkdir -p roles && ln -s ../.. roles/kibana
 ```
 
-Useful tags: `kibana_config`, `kibana_keystore`, `kibana_tls`, `kibana_service`.
+Useful tags: `kibana_config`, `kibana_keystore`, `kibana_tls`, `kibana_service`. `kibana_config` and `kibana_keystore` assume `kibana_tls` has already run: the Elasticsearch connectivity check is tagged with both and verifies against the CA file `kibana_tls` installs, so include `kibana_tls` whenever TLS material or the Elasticsearch CA changed.
 
 ## Elasticsearch authentication
 
@@ -475,7 +475,7 @@ Proxmox test lab's fleet onto its isolated labnet network: `kibana-default-es`, 
 Elasticsearch node at the role's default `kibana_version`, and two Kibana instances,
 `kibana-default-kb1` and `kibana-default-kb2`. They are full VMs — SELinux enforcing, firewalld
 running — the paths containers never could.
-[`prepare.yml`](molecule/default/prepare.yml) gets the VMs onto the labnet resolver, makes a test CA
+[`prepare.yml`](molecule/default/prepare.yml) gets the VMs onto the lab resolver, makes a test CA
 and a certificate for every host (name, loopback and labnet address in the SANs), starts
 Elasticsearch with TLS on HTTP, and creates a service account token for `elastic/kibana`. The
 Kibana certificates are left on the hosts as files, as
@@ -508,7 +508,6 @@ Test Lab project's `molecule-labnet/` directory documents the lab itself.
 ```bash
 molecule test                                   # AlmaLinux 9, SELinux enforcing
 LAB_TEMPLATE=template-alma10 molecule test      # the other EL release
-LAB_TEMPLATE=template-alma8 molecule test
 LAB_TEMPLATE=template-ubuntu-2404 molecule test # the Debian-family path
 ```
 

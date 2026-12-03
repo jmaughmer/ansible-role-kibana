@@ -20,6 +20,7 @@
     path: "{{ hostvars[_kb_fapolicyd_host]._kb_fapolicyd_trust.path }}"
     state: absent
   delegate_to: "{{ _kb_fapolicyd_host }}"
+  register: _kb_fapolicyd_removed
 
 - name: "Trust | Add the extra paths on {{ _kb_fapolicyd_host }}"
   ansible.builtin.command:
@@ -78,7 +79,7 @@
     cmd: /usr/sbin/fapolicyd-cli --update
   delegate_to: "{{ _kb_fapolicyd_host }}"
   changed_when: true
-  when: _kb_fapolicyd_added is changed or _kb_fapolicyd_libs_added is changed
+  when: _kb_fapolicyd_removed is changed or _kb_fapolicyd_added is changed or _kb_fapolicyd_libs_added is changed
 
 - name: "Trust | Read the package fingerprint on {{ _kb_fapolicyd_host }}"
   ansible.builtin.command:

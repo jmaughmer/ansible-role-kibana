@@ -16,7 +16,6 @@
 #   /root/labnet/mlab test -s default              # parallel-safe, recommended
 #   molecule test                                  # pinned band
 #   LAB_TEMPLATE=template-alma10 molecule test     # the other EL release
-#   LAB_TEMPLATE=template-alma8 molecule test
 #   LAB_TEMPLATE=template-ubuntu-2404 molecule test
 #
 # The sequence adds `check` (converge in check mode on the converged hosts)

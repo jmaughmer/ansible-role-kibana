@@ -21,7 +21,7 @@
   'elasticsearch.pingTimeout': kibana_elasticsearch_ping_timeout | int,
   'xpack.security.session.idleTimeout': kibana_session_idle_timeout,
   'xpack.security.session.lifespan': kibana_session_lifespan,
-  'xpack.security.secureCookies': kibana_server_public_base_url is match('https://'),
+  'xpack.security.secureCookies': (kibana_server_public_base_url | lower) is match('https://'),
   'telemetry.optIn': kibana_telemetry_opt_in | bool,
   'logging.root.level': kibana_log_level,
   'logging.root.appenders': ['default', 'file'],

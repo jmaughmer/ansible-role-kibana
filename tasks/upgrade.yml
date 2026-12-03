@@ -46,7 +46,7 @@
         state: present
         allow_downgrade: false
         lock_timeout: "{{ kibana_dnf_lock_timeout }}"
-        enablerepo: "{{ _kb_package_repos if _kb_package_repos | length > 0 else omit }}"
+        enablerepo: "{{ hostvars[item]._kb_package_repos_fact if (hostvars[item]._kb_package_repos_fact | length) > 0 else omit }}"
       delegate_to: "{{ item }}"
       loop: "{{ _kb_upgrade_hosts | map('extract', hostvars) | selectattr('_kb_pkg_mgr', 'equalto', 'dnf') | map(attribute='inventory_hostname') | list }}"
       async: "{{ 0 if ansible_check_mode else kibana_download_async_timeout }}"
@@ -81,15 +81,27 @@
       loop: "{{ _kb_upgrade_hosts | map('extract', hostvars) | selectattr('_kb_pkg_mgr', 'equalto', 'apt') | map(attribute='inventory_hostname') | list }}"
 
     # The package upgrade hands the configuration directory to the kibana
-    # group, including the role's checksum file, which stays root's own.
+    # group, including the role's checksum file, which stays root's own, and
+    # resets the mode of the files the role manages; both are restored here.
     - name: Upgrade | Restore ownership of the keystore state file
       ansible.builtin.file:
-        path: "{{ _kb_keystore_state_file }}"
+        path: "{{ hostvars[item]._kb_keystore_state_file_fact }}"
         owner: root
         group: root
         mode: "0600"
       delegate_to: "{{ item }}"
       loop: "{{ _kb_upgrade_hosts }}"
+
+    - name: Upgrade | Restore ownership of the configuration files
+      ansible.builtin.file:
+        path: "{{ hostvars[item.0].kibana_conf_dir }}/{{ item.1 }}"
+        owner: root
+        group: kibana
+        mode: "0640"
+      delegate_to: "{{ item.0 }}"
+      loop: "{{ _kb_upgrade_hosts | product(['kibana.yml', 'node.options', 'kibana.keystore']) | list }}"
+      loop_control:
+        label: "{{ item.0 }}:{{ item.1 }}"
 
     # The new package's files are new to fapolicyd, which would not let
     # Kibana load them.

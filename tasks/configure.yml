@@ -5,7 +5,7 @@
     dest: "{{ kibana_conf_dir }}/kibana.yml"
     owner: root
     group: kibana
-    mode: "0660"
+    mode: "0640"
   register: _kb_config_file
 
 - name: Configure | Flag restart for configuration changes

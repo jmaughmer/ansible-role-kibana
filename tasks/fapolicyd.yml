@@ -75,6 +75,6 @@
         _kb_fapolicyd_host: "{{ inventory_hostname }}"
       when: >-
         (not _kb_fapolicyd_file.stat.exists)
-        or (_kb_fapolicyd_state_read.content | default('e30=') | b64decode | from_json)
+        or (((_kb_fapolicyd_state_read.content | default('')) or 'e30=') | b64decode | from_json)
            != {'spec': _kb_fapolicyd_spec, 'fingerprint': _kb_fapolicyd_fingerprint.stdout}
         or (kibana_fapolicyd_force_trust | bool)

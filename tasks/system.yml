@@ -42,13 +42,24 @@
     create: true
     owner: root
     group: kibana
-    mode: "0660"
+    mode: "0640"
   register: _kb_node_options
 
 - name: System | Flag restart for service changes
   ansible.builtin.set_fact:
     _kb_restart_required: true
   when: _kb_systemd_override is changed or _kb_sysconfig is changed or _kb_node_options is changed
+
+# Relocated data and log directories are created before the SELinux contexts are
+# applied, so restorecon has something to label and the kibana user can write.
+- name: System | Ensure data and log directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: kibana
+    group: kibana
+    mode: "0750"
+  loop: "{{ [kibana_path_data, kibana_log_file | dirname] | map('regex_replace', '/+$', '') | unique | list }}"
 
 - name: System | Check whether firewalld is running
   ansible.builtin.command:  # noqa: command-instead-of-module - only reads the state, which must not fail when the unit is absent

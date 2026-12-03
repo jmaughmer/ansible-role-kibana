@@ -35,11 +35,14 @@ _kb_ssl_entry: >-
      | selectattr('name', 'equalto', kibana_ssl_certificate_name)
      | first | default({}) }}
 _kb_server_ca_content: "{{ _kb_ssl_entry.ca.content | default(kibana_ssl_ca_certificate, true) }}"
-_kb_es_ca_content: "{{ kibana_elasticsearch_ca_certificate | default(_kb_server_ca_content, true) }}"
 # Paths to CA files already on the host, used when no inline content is given.
 _kb_server_ca_path: >-
   {{ '' if (_kb_server_ca_content | length) > 0
      else (_kb_ssl_entry.ca.path | default(kibana_ssl_ca_certificate_path, true)) }}
+_kb_es_ca_content: >-
+  {{ kibana_elasticsearch_ca_certificate
+     if (kibana_elasticsearch_ca_certificate | length) > 0
+     else ('' if (kibana_elasticsearch_ca_certificate_path | length) > 0 else _kb_server_ca_content) }}
 _kb_es_ca_path: >-
   {{ '' if (_kb_es_ca_content | length) > 0
      else (kibana_elasticsearch_ca_certificate_path | default(_kb_server_ca_path, true)) }}
@@ -75,10 +78,11 @@ _kb_selinux_manage: >-
      or ((kibana_selinux_manage | string | lower) == 'auto'
          and (ansible_facts['selinux']['status'] | default('disabled')) == 'enabled') }}
 # Only paths that were moved away from their packaged locations need a rule.
+_kb_data_dir_norm: "{{ kibana_path_data | regex_replace('/+$', '') }}"
+_kb_log_dir_norm: "{{ kibana_log_file | dirname | regex_replace('/+$', '') }}"
 _kb_selinux_fcontexts: >-
-  {{ ({kibana_path_data: kibana_selinux_data_type} if kibana_path_data != '/var/lib/kibana' else {})
-     | combine({(kibana_log_file | dirname): kibana_selinux_log_type}
-               if (kibana_log_file | dirname) != '/var/log/kibana' else {})
+  {{ ({_kb_data_dir_norm: kibana_selinux_data_type} if _kb_data_dir_norm != '/var/lib/kibana' else {})
+     | combine({_kb_log_dir_norm: kibana_selinux_log_type} if _kb_log_dir_norm != '/var/log/kibana' else {})
      | combine(kibana_selinux_fcontexts) }}
 
 _kb_fapolicyd_trust_file: "/etc/fapolicyd/trust.d/{{ kibana_fapolicyd_trust_file }}"
@@ -96,7 +100,7 @@ _kb_fapolicyd_rpm_patterns: ["*.cjs", "*.mjs", "*.proto", SKILL.md, "*.so", "*.s
 _kb_fapolicyd_fingerprint_argv:
   - /bin/bash
   - -c
-  - set -o pipefail; { rpm -q kibana 2>/dev/null || dpkg-query -W kibana; } | sha256sum | cut -d ' ' -f 1
+  - set -o pipefail; { rpm -q kibana 2>/dev/null || dpkg-query -W kibana 2>/dev/null || echo uninstalled; } | sha256sum | cut -d ' ' -f 1
 _kb_fapolicyd_spec: >-
   {{ {'home': kibana_home, 'paths': kibana_fapolicyd_trust_paths, 'patterns': _kb_fapolicyd_rpm_patterns} }}
 _kb_fapolicyd_manage: >-
