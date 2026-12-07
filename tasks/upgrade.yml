@@ -21,7 +21,7 @@
 - name: Upgrade | Coordinated upgrade
   block:
     - name: Upgrade | Stop every Kibana instance
-      ansible.builtin.systemd_service:
+      ansible.builtin.systemd:
         name: kibana
         state: stopped
         no_block: true
@@ -120,7 +120,7 @@
         loop_var: _kb_trust_host
 
     - name: Upgrade | Start the migration instance
-      ansible.builtin.systemd_service:
+      ansible.builtin.systemd:
         name: kibana
         state: started
         daemon_reload: true
@@ -134,7 +134,7 @@
         _kb_wait_retries: "{{ kibana_migration_retries }}"
 
     - name: Upgrade | Start remaining instances
-      ansible.builtin.systemd_service:
+      ansible.builtin.systemd:
         name: kibana
         state: started
         daemon_reload: true

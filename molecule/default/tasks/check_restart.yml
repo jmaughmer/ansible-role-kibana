@@ -3,7 +3,7 @@
 # main PID) exactly when test_restarted says so, and is running. The PID is
 # then remembered for the next step.
 - name: Read Kibana's main PID
-  ansible.builtin.systemd_service:
+  ansible.builtin.systemd:
     name: kibana
   register: test_unit
 

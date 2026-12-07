@@ -17,7 +17,7 @@
   register: _kb_systemd_override
 
 - name: System | Reload systemd
-  ansible.builtin.systemd_service:
+  ansible.builtin.systemd:
     daemon_reload: true
   when: _kb_systemd_override is changed  # noqa: no-handler - the unit has to be reloaded before it is started below
 

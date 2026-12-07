@@ -473,8 +473,8 @@ too, keeping only its profile and shared memory in `/tmp` and `/dev/shm`.
 [`molecule/default/`](molecule/default/) runs the role against three real KVM VMs cloned from the
 Proxmox test lab's fleet onto its isolated labnet network: `kibana-default-es`, a single
 Elasticsearch node at the role's default `kibana_version`, and two Kibana instances,
-`kibana-default-kb1` and `kibana-default-kb2`. They are full VMs — SELinux enforcing, firewalld
-running — the paths containers never could.
+`kibana-default-kb1` and `kibana-default-kb2`. They are full VMs — SELinux enforcing — the
+paths containers never could.
 [`prepare.yml`](molecule/default/prepare.yml) gets the VMs onto the lab resolver, makes a test CA
 and a certificate for every host (name, loopback and labnet address in the SANs), starts
 Elasticsearch with TLS on HTTP, and creates a service account token for `elastic/kibana`. The
@@ -529,10 +529,11 @@ from the control machine.
 
 Not covered by the scenario: the preflight refusals, basic authentication with inline TLS
 material (the scenario uses a service account token and certificates left on the host), the
-coordinated multi-instance upgrade flow, SELinux contexts for relocated directories, FIPS mode,
-fapolicyd, and Satellite repositories. These need either dedicated scenario work or specially
-configured guests (fapolicyd enforcing, FIPS enabled, a Satellite registration) beyond the stock
-fleet templates.
+firewall tasks (the fleet templates currently ship without firewalld or ufw, so the run only
+exercises the "no firewall is running" report), the coordinated multi-instance upgrade flow,
+SELinux contexts for relocated directories, FIPS mode, fapolicyd, and Satellite repositories.
+These need either dedicated scenario work or specially configured guests (fapolicyd enforcing,
+FIPS enabled, a Satellite registration) beyond the stock fleet templates.
 
 ## Role layout
 

@@ -1,12 +1,12 @@
 ---
 - name: Service | Enable Kibana service
-  ansible.builtin.systemd_service:
+  ansible.builtin.systemd:
     name: kibana
     enabled: true
 
 # During a version upgrade upgrade.yml starts every instance in order instead.
 - name: Service | Start Kibana on hosts that are not running
-  ansible.builtin.systemd_service:
+  ansible.builtin.systemd:
     name: kibana
     state: started
     no_block: true

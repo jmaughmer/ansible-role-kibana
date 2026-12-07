@@ -116,7 +116,6 @@ _kb_status_url: >-
      ~ kibana_server_port
      ~ (kibana_server_base_path if (kibana_server_base_path | length > 0 and kibana_server_rewrite_base_path | bool) else '')
      ~ '/api/status' }}
-_kb_status_auth: "{{ (kibana_status_username | length) > 0 }}"
 
 # Any instance in the play changing version -> coordinated all-instance upgrade
 _kb_deployment_upgrade: >-

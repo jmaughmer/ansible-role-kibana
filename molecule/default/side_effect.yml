@@ -12,7 +12,7 @@
   gather_facts: true
   tasks:
     - name: Read Kibana's main PID
-      ansible.builtin.systemd_service:
+      ansible.builtin.systemd:
         name: kibana
       register: test_unit
       when: inventory_hostname in groups['kibana']

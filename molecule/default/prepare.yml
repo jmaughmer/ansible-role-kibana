@@ -42,26 +42,30 @@
         exit 1
       changed_when: false
 
-    # The AlmaLinux cloud templates were first booted on the LAN, so they can
-    # carry a stale /etc/resolv.conf that EL9's cloud images never update
-    # (NM dns=none; cloud-init owns the file). Rewrite it from the DHCP lease
-    # on NetworkManager hosts (avoiding stale RFC1918 LAN resolvers).
-    - name: Point resolv.conf at the lab DNS from DHCP
+    # Safety net for clones with a stale /etc/resolv.conf: keep working DNS
+    # as-is; otherwise pick a DHCP DNS server on the default interface's
+    # subnet (the lab resolver is not the gateway). NetworkManager-only:
+    # Ubuntu clones use systemd-resolved and already have working DNS.
+    - name: Ensure resolv.conf uses a working lab DNS from DHCP
       ansible.builtin.raw: |
-        if command -v nmcli >/dev/null 2>&1; then
-          dns=$(nmcli -t -f IP4.DNS device show eth0 2>/dev/null \
-            | cut -d: -f2 \
-            | awk '/^10\.90\.0\./ {print; exit}')
-          if [ -z "$dns" ]; then
-            dns=$(nmcli -t -f IP4.DNS device show eth0 2>/dev/null \
-              | cut -d: -f2 \
-              | awk '!/^(192\.168\.|127\.)/ && NF {print; exit}')
-          fi
-          if [ -n "$dns" ]; then
-            printf 'nameserver %s\n' "$dns" > /etc/resolv.conf
-          fi
+        command -v nmcli >/dev/null 2>&1 || exit 0
+        if getent hosts mirrors.almalinux.org >/dev/null 2>&1; then
+          exit 0
         fi
-      changed_when: true
+        iface=$(ip -4 route | awk '/^default/ {print $5; exit}')
+        prefix=$(ip -4 -o addr show dev "${iface:-eth0}" \
+          | awk '{split($4,a,"."); print a[1]"."a[2]"."a[3]"."; exit}')
+        dns=""
+        for d in $(nmcli -t -f IP4.DNS device show "${iface:-eth0}" 2>/dev/null | cut -d: -f2); do
+          case "$d" in
+            "$prefix"*) dns=$d; break ;;
+          esac
+        done
+        test -n "$dns"
+        printf 'nameserver %s\n' "$dns" > /etc/resolv.conf
+        echo updated
+      register: _lab_resolv
+      changed_when: "'updated' in (_lab_resolv.stdout | default(''))"
 
     # Lab DNS can hiccup while several VMs boot at once, which used to kill
     # a first package-manager call. Prime name and metadata here with
@@ -298,7 +302,7 @@
       loop: [elasticsearch.keystore, users, users_roles, service_tokens]
 
     - name: Start Elasticsearch
-      ansible.builtin.systemd_service:
+      ansible.builtin.systemd:
         name: elasticsearch
         state: started
         enabled: true
