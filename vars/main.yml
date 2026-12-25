@@ -113,6 +113,22 @@ _kb_fapolicyd_manage: >-
 # ---------------------------------------------------------------------------
 # Readiness / API access
 # ---------------------------------------------------------------------------
+# These keys drive probes, listeners, TLS, or credentials.  Allowing them in
+# settings_extra would make the rendered file disagree with those consumers.
+_kb_reserved_settings:
+  - server.host
+  - server.port
+  - server.ssl.enabled
+  - server.ssl.certificate
+  - server.ssl.key
+  - server.basePath
+  - server.rewriteBasePath
+  - elasticsearch.hosts
+  - elasticsearch.username
+  - elasticsearch.ssl.certificateAuthorities
+  - elasticsearch.ssl.verificationMode
+_kb_reserved_environment: [KBN_PATH_CONF]
+
 _kb_status_url: >-
   {{ ('https' if kibana_server_ssl_enabled | bool else 'http') ~ '://' ~ kibana_status_check_host ~ ':'
      ~ kibana_server_port

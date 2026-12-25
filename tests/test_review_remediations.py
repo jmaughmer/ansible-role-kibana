@@ -157,5 +157,21 @@ class Kb07ElasticsearchProbeTests(unittest.TestCase):
         self.assertIn("_kb_es_rejected", str(summary))
 
 
+class Kb08DependentSettingsTests(unittest.TestCase):
+    def test_reserved_overrides_are_rejected(self):
+        variables = (ROOT / "vars/main.yml").read_text()
+        for key in ("server.port", "server.ssl.enabled", "server.basePath", "elasticsearch.hosts"):
+            self.assertIn(key, variables)
+        self.assertIn("KBN_PATH_CONF", variables)
+        preflight = load_yaml("tasks/preflight.yml")
+        task = next(
+            item for item in preflight
+            if item.get("name") == "Preflight | Verify dependent settings are not overridden"
+        )
+        assertions = task["ansible.builtin.assert"]["that"]
+        self.assertTrue(any("kibana_settings_extra" in item for item in assertions))
+        self.assertTrue(any("kibana_environment" in item for item in assertions))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -133,6 +133,17 @@
       kibana_elasticsearch_hosts must not be empty (group '{{ kibana_elasticsearch_group }}').
     quiet: true
 
+- name: Preflight | Verify dependent settings are not overridden
+  ansible.builtin.assert:
+    that:
+      - kibana_settings_extra.keys() | intersect(_kb_reserved_settings) | length == 0
+      - kibana_environment.keys() | intersect(_kb_reserved_environment) | length == 0
+    fail_msg: >-
+      kibana_settings_extra cannot override role-critical keys {{ _kb_reserved_settings }};
+      kibana_environment cannot override {{ _kb_reserved_environment }}. Change the corresponding
+      role variable so readiness, firewall, TLS and rendered configuration stay consistent.
+    quiet: true
+
 - name: Preflight | Verify Elasticsearch credentials are configured
   ansible.builtin.assert:
     that:
