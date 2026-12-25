@@ -43,5 +43,21 @@ class X01RawRunGuidanceTests(unittest.TestCase):
             self.assertNotIn(" molecule test", text)
 
 
+class Kb02CoordinatedUpgradeRecoveryTests(unittest.TestCase):
+    def test_rescue_quarantines_instances_and_preserves_original_error(self):
+        tasks = load_yaml("tasks/upgrade.yml")
+        rescue = tasks[2]["rescue"]
+        self.assertTrue(any(
+            task.get("ansible.builtin.systemd", {}).get("state") == "stopped"
+            for task in rescue
+        ))
+        self.assertTrue(any(
+            "/.ansible-upgrade-quarantine" in task.get("ansible.builtin.copy", {}).get("dest", "")
+            for task in rescue
+        ))
+        self.assertFalse(any("ansible.builtin.fail" in task for task in rescue))
+        self.assertTrue(all(task.get("failed_when") is False for task in rescue[1:]))
+
+
 if __name__ == "__main__":
     unittest.main()

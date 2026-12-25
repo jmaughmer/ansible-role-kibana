@@ -149,10 +149,31 @@
         loop_var: _kb_wait_host
 
   rescue:
-    - name: Upgrade | Stop after failed upgrade
-      ansible.builtin.fail:
-        msg: >-
-          The Kibana upgrade failed at '{{ ansible_failed_task.name | default('unknown') }}'.
-          Do not start instances still running the old version against the same Elasticsearch
-          cluster. Check {{ kibana_log_file }} on {{ _kb_upgrade_leader }} for saved object migration
-          errors, fix the cause and re-run the playbook.
+    # Keep every instance quarantined: after a failed migration, starting a
+    # mixture of old and new versions can split the saved-object state.  A
+    # successful rescue lets Ansible re-raise the original block error.
+    - name: Upgrade | Remember the failed task
+      ansible.builtin.set_fact:
+        _kb_upgrade_failed_task: "{{ ansible_failed_task.name | default('unknown') }}"
+
+    - name: Upgrade | Stop every instance to quarantine a failed upgrade
+      ansible.builtin.systemd:
+        name: kibana
+        state: stopped
+        no_block: true
+      delegate_to: "{{ item }}"
+      loop: "{{ ansible_play_hosts }}"
+      failed_when: false
+
+    - name: Upgrade | Record incomplete migration state on every instance
+      ansible.builtin.copy:
+        content: >-
+          {{ {'state': 'upgrade_failed', 'failed_task': _kb_upgrade_failed_task,
+              'leader': _kb_upgrade_leader, 'migration': 'incomplete'} | to_nice_json }}
+        dest: "{{ hostvars[item].kibana_path_data }}/.ansible-upgrade-quarantine"
+        owner: root
+        group: root
+        mode: "0600"
+      delegate_to: "{{ item }}"
+      loop: "{{ ansible_play_hosts }}"
+      failed_when: false
