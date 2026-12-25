@@ -2,6 +2,26 @@
 # Included on the first host of the play only (configuration changes, no
 # version change). Restarts at most kibana_restart_batch_size instances at once.
 
+- name: Rolling restart | Detect encryption key rotation
+  ansible.builtin.set_fact:
+    _kb_roll_key_rotation: >-
+      {{ (ansible_play_hosts | map('extract', hostvars)
+          | selectattr('_kb_is_running', 'defined') | selectattr('_kb_is_running') | list | length > 0)
+         and (ansible_play_hosts | map('extract', hostvars)
+          | selectattr('_kb_key_rotation_required', 'defined') | selectattr('_kb_key_rotation_required') | list | length > 0) }}
+
+- name: Rolling restart | Refuse mixed-key rotation
+  ansible.builtin.assert:
+    that:
+      - not (_kb_roll_key_rotation | bool)
+    fail_msg: >-
+      Encryption keys changed while Kibana is running. Rolling restart could leave instances with
+      different keys in memory. Use a coordinated drain/restart and the target version's
+      saved-object re-encryption procedure instead; no batch was started.
+    quiet: true
+  when: _kb_roll_key_rotation | bool
+  run_once: true
+
 - name: Rolling restart | Build restart plan
   ansible.builtin.set_fact:
     _kb_roll_batches: >-

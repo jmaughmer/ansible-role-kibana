@@ -78,5 +78,28 @@ class Kb03RollingRestartRecoveryTests(unittest.TestCase):
         self.assertFalse(any("ansible.builtin.fail" in item for item in rescue))
 
 
+class Kb04KeyRotationSafetyTests(unittest.TestCase):
+    def test_key_rotation_is_detected_and_rolling_restart_refuses_it(self):
+        keystore = load_yaml("tasks/keystore.yml")
+        rotation = next(
+            task for task in keystore
+            if task.get("name") == "Keystore | Detect encryption key rotation"
+        )
+        expression = rotation["ansible.builtin.set_fact"]["_kb_key_rotation_required"]
+        for key in (
+            "xpack.security.encryptionKey",
+            "xpack.encryptedSavedObjects.encryptionKey",
+            "xpack.reporting.encryptionKey",
+        ):
+            self.assertIn(key, expression)
+        rolling = load_yaml("tasks/rolling_restart.yml")
+        refusal = next(
+            task for task in rolling
+            if task.get("name") == "Rolling restart | Refuse mixed-key rotation"
+        )
+        self.assertIn("coordinated drain/restart", refusal["ansible.builtin.assert"]["fail_msg"])
+        self.assertIn("_kb_roll_key_rotation", refusal["when"])
+
+
 if __name__ == "__main__":
     unittest.main()
