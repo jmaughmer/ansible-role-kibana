@@ -16,6 +16,13 @@ def load_yaml(relative_path):
     return yaml.safe_load((ROOT / relative_path).read_text())
 
 
+def walk_tasks(tasks):
+    for task in tasks:
+        yield task
+        for section in ("block", "rescue", "always"):
+            yield from walk_tasks(task.get(section, []))
+
+
 class Kb01MoleculeSafetyTests(unittest.TestCase):
     def test_vmid_fallbacks_are_removed_and_destroy_is_not_in_sequence(self):
         scenario = load_yaml("molecule/default/molecule.yml")
@@ -130,6 +137,24 @@ class Kb06FullGroupSafetyTests(unittest.TestCase):
             if task.get("name") == "Preflight | Verify encryption keys are identical on every instance"
         )
         self.assertIn("groups[kibana_group]", str(key_check))
+
+
+class Kb07ElasticsearchProbeTests(unittest.TestCase):
+    def test_exhausted_unreachable_probes_reach_summary(self):
+        tasks = list(walk_tasks(load_yaml("tasks/elasticsearch_check.yml")))
+        for name in (
+            "Elasticsearch | Test Kibana user credentials",
+            "Elasticsearch | Probe every Elasticsearch host with Kibana's credentials",
+        ):
+            task = next(item for item in tasks if item.get("name") == name)
+            self.assertIs(task["ignore_errors"], True)
+            self.assertIs(task["failed_when"], False)
+            self.assertIn("401", task["until"])
+        summary = next(
+            task for task in tasks
+            if task.get("name") == "Elasticsearch | Verify connectivity and credentials"
+        )
+        self.assertIn("_kb_es_rejected", str(summary))
 
 
 if __name__ == "__main__":
