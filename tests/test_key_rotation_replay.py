@@ -141,6 +141,14 @@ class KeystoreReplay:
     def add_events(self):
         return [event for event in self.events() if event["operation"] == "add"]
 
+    def drift_encryption_key(self):
+        values = json.loads(self.keystore.read_text(encoding="utf-8"))
+        values[KEYS[0]] = "external-" + values[KEYS[0]]
+        self.keystore.write_text(
+            json.dumps(values, sort_keys=True), encoding="utf-8"
+        )
+        return self.keystore.read_bytes()
+
     def run(self, desired_values, running):
         playbook = [{
             "name": "KB-04 mocked keystore rotation replay",
@@ -211,6 +219,19 @@ class Kb04MockedRotationReplayTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0, output)
             self.assertIn("coordinated drain/restart", output)
             self.assertEqual(fixture.add_events(), [], output)
+            self.assertEqual(fixture.state.read_bytes(), fixture.initial_state)
+            self.assertFalse(fixture.sentinel.exists(), output)
+
+    def test_external_encryption_key_drift_is_refused_before_mutation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = KeystoreReplay(directory)
+            drifted_keystore = fixture.drift_encryption_key()
+            result = fixture.run(OLD_VALUES, running=True)
+            output = result.stdout + result.stderr
+            self.assertNotEqual(result.returncode, 0, output)
+            self.assertIn("external keystore drift", output.lower())
+            self.assertEqual(fixture.add_events(), [], output)
+            self.assertEqual(fixture.keystore.read_bytes(), drifted_keystore)
             self.assertEqual(fixture.state.read_bytes(), fixture.initial_state)
             self.assertFalse(fixture.sentinel.exists(), output)
 
