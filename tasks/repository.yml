@@ -63,6 +63,13 @@
           keyring was changed.
         quiet: true
 
+    - name: Repository | Check for an existing Elastic GPG keyring
+      ansible.builtin.stat:
+        path: "{{ _kb_apt_keyring }}"
+        checksum_algorithm: sha256
+      register: _kb_apt_keyring_existing
+      when: kibana_repo_gpgcheck | bool
+
     - name: Repository | Create the apt keyring directory
       ansible.builtin.file:
         path: "{{ _kb_apt_keyring | dirname }}"
@@ -72,22 +79,104 @@
         mode: "0755"
       when: kibana_repo_gpgcheck | bool
 
-    # A normal run preserves an existing keyring. Rotation requires an explicit
-    # opt-in and, when supplied, a checksum in get_url's algorithm:hex form.
-    - name: Repository | Download Elastic GPG key
-      ansible.builtin.get_url:
-        url: "{{ kibana_repo_gpgkey }}"
-        dest: "{{ _kb_apt_keyring }}"
-        force: "{{ kibana_repo_gpgkey_rotate | bool }}"
-        checksum: "{{ kibana_repo_gpgkey_checksum if (kibana_repo_gpgkey_checksum | length) > 0 else omit }}"
-        owner: root
-        group: root
-        mode: "0644"
-      register: _kb_apt_key
-      until: _kb_apt_key is not failed
-      retries: "{{ kibana_task_retries }}"
-      delay: "{{ kibana_task_delay }}"
-      when: kibana_repo_gpgcheck | bool
+    # Never let get_url write directly to the shared keyring.  Download to a
+    # temporary file, validate its identity, and copy it only for an initial
+    # download or an explicitly checksummed rotation.
+    - name: Repository | Download and validate Elastic GPG key
+      block:
+        - name: Repository | Create a temporary key download file
+          ansible.builtin.tempfile:
+            state: file
+            path: "{{ _kb_apt_keyring | dirname }}"
+          register: _kb_apt_key_tmp
+          when: kibana_repo_gpgcheck | bool
+
+        - name: Repository | Download Elastic GPG key to a temporary file
+          ansible.builtin.get_url:
+            url: "{{ kibana_repo_gpgkey }}"
+            dest: "{{ _kb_apt_key_tmp.path }}"
+            force: true
+            checksum: "{{ kibana_repo_gpgkey_checksum if (kibana_repo_gpgkey_checksum | length) > 0 else omit }}"
+            owner: root
+            group: root
+            mode: "0644"
+          register: _kb_apt_key_download
+          until: _kb_apt_key_download is not failed
+          retries: "{{ kibana_task_retries }}"
+          delay: "{{ kibana_task_delay }}"
+          when: kibana_repo_gpgcheck | bool
+
+        - name: Repository | Check downloaded Elastic GPG key
+          ansible.builtin.stat:
+            path: "{{ _kb_apt_key_tmp.path }}"
+            checksum_algorithm: sha256
+          register: _kb_apt_key_download_stat
+          when: kibana_repo_gpgcheck | bool
+
+        - name: Repository | Validate Elastic GPG key checksum format
+          ansible.builtin.assert:
+            that:
+              - >-
+                (kibana_repo_gpgkey_checksum | length == 0)
+                or (kibana_repo_gpgkey_checksum is match('^sha256:[0-9a-fA-F]{64}$'))
+            fail_msg: >-
+              kibana_repo_gpgkey_checksum must be empty or use sha256:<64 hex digits>.
+              Refusing to download or replace the shared keyring.
+            quiet: true
+          when: kibana_repo_gpgcheck | bool
+
+        - name: Repository | Validate downloaded Elastic GPG key checksum
+          ansible.builtin.assert:
+            that:
+              - >-
+                (kibana_repo_gpgkey_checksum | length == 0)
+                or (_kb_apt_key_download_stat.stat.checksum | lower
+                    == (kibana_repo_gpgkey_checksum | regex_replace('^sha256:', '') | lower))
+            fail_msg: >-
+              The downloaded Elastic GPG key does not match
+              kibana_repo_gpgkey_checksum. The shared keyring was not changed.
+            quiet: true
+          when: kibana_repo_gpgcheck | bool
+
+        - name: Repository | Refuse unexpected Elastic GPG keyring divergence
+          ansible.builtin.assert:
+            that:
+              - >-
+                (not _kb_apt_keyring_existing.stat.exists)
+                or (not (kibana_repo_gpgkey_rotate | bool))
+                or (kibana_repo_gpgkey_checksum | length > 0)
+              - >-
+                (not _kb_apt_keyring_existing.stat.exists)
+                or (_kb_apt_keyring_existing.stat.checksum == _kb_apt_key_download_stat.stat.checksum)
+                or ((kibana_repo_gpgkey_rotate | bool)
+                    and (kibana_repo_gpgkey_checksum | length > 0))
+            fail_msg: >-
+              The downloaded Elastic GPG key differs from the existing shared keyring.
+              Refusing to replace it without an explicit rotation and a matching
+              kibana_repo_gpgkey_checksum; the existing keyring was not changed.
+            quiet: true
+          when: kibana_repo_gpgcheck | bool
+
+        - name: Repository | Install validated Elastic GPG keyring
+          ansible.builtin.copy:
+            src: "{{ _kb_apt_key_tmp.path }}"
+            dest: "{{ _kb_apt_keyring }}"
+            owner: root
+            group: root
+            mode: "0644"
+          register: _kb_apt_key
+          when:
+            - kibana_repo_gpgcheck | bool
+            - >-
+              (not _kb_apt_keyring_existing.stat.exists)
+              or (_kb_apt_keyring_existing.stat.checksum
+                  != _kb_apt_key_download_stat.stat.checksum)
+      always:
+        - name: Repository | Remove temporary Elastic GPG key download
+          ansible.builtin.file:
+            path: "{{ _kb_apt_key_tmp.path | default('') }}"
+            state: absent
+          when: (_kb_apt_key_tmp.path | default('') | length) > 0
 
     - name: Repository | Configure Elastic apt source
       ansible.builtin.copy:
