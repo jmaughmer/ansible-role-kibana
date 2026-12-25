@@ -43,6 +43,20 @@
       (installed: '{{ _kb_installed_version }}', requested: '{{ kibana_version }}').
     quiet: true
 
+- name: Preflight | Verify deployment-wide target version
+  ansible.builtin.assert:
+    that:
+      - >-
+        groups[kibana_group] | default([]) | map('extract', hostvars)
+        | map(attribute='kibana_version', default=_kb_role_default_version)
+        | unique | list | length == 1
+    fail_msg: >-
+      All instances in group '{{ kibana_group }}' must request the same kibana_version before any
+      package or service change. Divergent targets can leave one instance leading migrations at an
+      older version while another starts at a newer version.
+    quiet: true
+  run_once: true
+
 - name: Preflight | Verify package source settings
   ansible.builtin.assert:
     that:
@@ -87,7 +101,6 @@
   check_mode: false
   run_once: true
   when:
-    - _kb_deployment_upgrade | bool
     - kibana_upgrade_allow_partial | bool
     - (groups[kibana_group] | default([]) | difference(ansible_play_hosts) | length) > 0
 
@@ -106,7 +119,6 @@
     quiet: true
   run_once: true
   when:
-    - _kb_deployment_upgrade | bool
     - kibana_upgrade_allow_partial | bool
     - (groups[kibana_group] | default([]) | difference(ansible_play_hosts) | length) > 0
 

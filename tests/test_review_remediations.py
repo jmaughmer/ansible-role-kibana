@@ -360,5 +360,23 @@ class Kb15DnfRepositoryPolicyTests(unittest.TestCase):
         self.assertIn("--disablerepo=*", query)
 
 
+class Kb17TargetConsistencyTests(unittest.TestCase):
+    def test_full_group_target_and_actual_upgrade_leader_are_enforced(self):
+        preflight = load_yaml("tasks/preflight.yml")
+        task = next(
+            item for item in preflight
+            if item.get("name") == "Preflight | Verify deployment-wide target version"
+        )
+        self.assertIn("groups[kibana_group]", task["ansible.builtin.assert"]["that"][0])
+        self.assertIn("_kb_role_default_version", task["ansible.builtin.assert"]["that"][0])
+        upgrade = load_yaml("tasks/upgrade.yml")
+        self.assertEqual(
+            upgrade[0]["ansible.builtin.set_fact"]["_kb_upgrade_leader"],
+            "{{ _kb_upgrade_hosts | first }}",
+        )
+        facts = (ROOT / "tasks/facts.yml").read_text()
+        self.assertIn("_kb_role_default_version", facts)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -10,7 +10,7 @@
       {{ ansible_play_hosts | list if (_kb_resume_upgrade | default(false) | bool)
          else (ansible_play_hosts | map('extract', hostvars) | selectattr('_kb_version_changing')
                | map(attribute='inventory_hostname') | list) }}
-    _kb_upgrade_leader: "{{ ansible_play_hosts | first }}"
+    _kb_upgrade_leader: "{{ _kb_upgrade_hosts | first }}"
 
 - name: Upgrade | Show plan
   ansible.builtin.debug:

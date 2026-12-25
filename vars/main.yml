@@ -146,7 +146,8 @@ _kb_deployment_upgrade: >-
      or ((groups[kibana_group] | default([])
           | map('extract', hostvars) | selectattr('_kb_version_changing', 'defined')
           | selectattr('_kb_version_changing') | list | length) > 0)
-     or ((groups[kibana_group] | default([]) | difference(ansible_play_hosts) | length) > 0) }}
+     or (((groups[kibana_group] | default([]) | difference(ansible_play_hosts) | length) > 0)
+         and not (kibana_upgrade_allow_partial | bool)) }}
 
 # Authorization header for Elasticsearch requests made with Kibana's credentials
 _kb_es_auth_headers: >-
