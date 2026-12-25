@@ -20,6 +20,11 @@
     - _kb_resume_upgrade | default(false) | bool
   tags: [kibana, kibana_service]
 
+- name: Validate Elasticsearch before mutations
+  ansible.builtin.import_tasks: elasticsearch_preflight.yml
+  when: kibana_elasticsearch_check | bool
+  tags: [kibana, kibana_config, kibana_keystore]
+
 - name: Configure package repository
   ansible.builtin.import_tasks: repository.yml
   when: kibana_repo_source != 'none'
@@ -49,10 +54,22 @@
   ansible.builtin.import_tasks: certificates.yml
   tags: [kibana, kibana_tls]
 
-# Runs before the keystore is written so invalid credentials never reach disk.
-- name: Check Elasticsearch connectivity, credentials and version
+# Password recovery is a deliberate mutation and runs only after the early
+# read-only validation and certificate installation.
+- name: Ensure Elasticsearch password
+  ansible.builtin.import_tasks: elasticsearch_password.yml
+  when:
+    - kibana_elasticsearch_check | bool
+    - kibana_elasticsearch_auth == 'basic'
+    - kibana_elasticsearch_manage_password | bool
+  tags: [kibana, kibana_config, kibana_keystore]
+
+- name: Revalidate Elasticsearch after password management
   ansible.builtin.import_tasks: elasticsearch_check.yml
-  when: kibana_elasticsearch_check | bool
+  when:
+    - kibana_elasticsearch_check | bool
+    - kibana_elasticsearch_auth == 'basic'
+    - kibana_elasticsearch_manage_password | bool
   tags: [kibana, kibana_config, kibana_keystore]
 
 - name: Manage keystore

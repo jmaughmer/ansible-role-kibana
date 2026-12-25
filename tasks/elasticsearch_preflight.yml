@@ -1,0 +1,42 @@
+---
+# Read-only Elasticsearch validation happens before repository, package,
+# system, fapolicyd or certificate mutations.  Inline CA material needs a
+# temporary file because uri only accepts ca_path; always remove it.
+- name: Elasticsearch | Validate before mutations
+  block:
+    - name: Elasticsearch | Create temporary CA file
+      ansible.builtin.tempfile:
+        state: file
+        prefix: kibana-es-ca-
+      register: _kb_es_ca_temp
+      when: (_kb_es_ca_content | length) > 0
+
+    - name: Elasticsearch | Write temporary CA file
+      ansible.builtin.copy:
+        content: "{{ _kb_es_ca_content }}"
+        dest: "{{ _kb_es_ca_temp.path }}"
+        owner: root
+        group: root
+        mode: "0600"
+      when: (_kb_es_ca_content | length) > 0
+
+    - name: Elasticsearch | Select CA for early probes
+      ansible.builtin.set_fact:
+        _kb_es_ca_file_fact: >-
+          {{ _kb_es_ca_temp.path if (_kb_es_ca_content | length) > 0 else _kb_es_ca_path }}
+
+    - name: Elasticsearch | Run read-only validation
+      ansible.builtin.import_tasks: elasticsearch_check.yml
+      vars:
+        _kb_es_allow_password_reset: >-
+          {{ kibana_elasticsearch_auth == 'basic' and kibana_elasticsearch_manage_password | bool }}
+  always:
+    - name: Elasticsearch | Remove temporary CA file
+      ansible.builtin.file:
+        path: "{{ _kb_es_ca_temp.path }}"
+        state: absent
+      when: _kb_es_ca_temp is defined and _kb_es_ca_temp.path is defined
+
+    - name: Elasticsearch | Restore packaged CA path for later checks
+      ansible.builtin.set_fact:
+        _kb_es_ca_file_fact: "{{ _kb_es_ca_file }}"

@@ -141,7 +141,10 @@ class Kb06FullGroupSafetyTests(unittest.TestCase):
 
 class Kb07ElasticsearchProbeTests(unittest.TestCase):
     def test_exhausted_unreachable_probes_reach_summary(self):
-        tasks = list(walk_tasks(load_yaml("tasks/elasticsearch_check.yml")))
+        tasks = list(walk_tasks(
+            load_yaml("tasks/elasticsearch_check.yml")
+            + load_yaml("tasks/elasticsearch_password.yml")
+        ))
         for name in (
             "Elasticsearch | Test Kibana user credentials",
             "Elasticsearch | Probe every Elasticsearch host with Kibana's credentials",
@@ -171,6 +174,28 @@ class Kb08DependentSettingsTests(unittest.TestCase):
         assertions = task["ansible.builtin.assert"]["that"]
         self.assertTrue(any("kibana_settings_extra" in item for item in assertions))
         self.assertTrue(any("kibana_environment" in item for item in assertions))
+
+
+class Kb09EarlyElasticsearchValidationTests(unittest.TestCase):
+    def test_validation_precedes_mutations_and_password_post_is_later(self):
+        main_names = [task.get("name") for task in load_yaml("tasks/main.yml")]
+        self.assertLess(
+            main_names.index("Validate Elasticsearch before mutations"),
+            main_names.index("Configure package repository"),
+        )
+        self.assertLess(
+            main_names.index("Validate Elasticsearch before mutations"),
+            main_names.index("Install TLS certificates"),
+        )
+        self.assertLess(
+            main_names.index("Install TLS certificates"),
+            main_names.index("Ensure Elasticsearch password"),
+        )
+        early = (ROOT / "tasks/elasticsearch_check.yml").read_text()
+        self.assertNotIn("method: POST", early)
+        wrapper = load_yaml("tasks/elasticsearch_preflight.yml")
+        self.assertIn("always", wrapper[0])
+        self.assertIn("_kb_es_ca_temp", str(wrapper))
 
 
 if __name__ == "__main__":
