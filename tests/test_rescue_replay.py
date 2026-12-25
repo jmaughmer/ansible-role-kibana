@@ -133,5 +133,17 @@ class Kb02MockedRescueReplayTests(unittest.TestCase):
         self.assertNotIn(FOLLOWING_EVENT, events)
 
 
+class Kb03MockedRescueReplayTests(unittest.TestCase):
+    def test_batch_rescue_reraises_original_error_and_stops_following_tasks(self):
+        result, events = replay_rescue("tasks/restart_batch.yml", 0)
+        output = result.stdout + result.stderr
+        self.assertNotEqual(result.returncode, 0, output)
+        self.assertIn(ORIGINAL_ERROR, output)
+        self.assertIn(
+            "Rolling restart | Start every instance in the failed batch", events
+        )
+        self.assertNotIn(FOLLOWING_EVENT, events)
+
+
 if __name__ == "__main__":
     unittest.main()

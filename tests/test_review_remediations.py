@@ -95,7 +95,15 @@ class Kb03RollingRestartRecoveryTests(unittest.TestCase):
             if item.get("ansible.builtin.include_tasks") == "wait_ready.yml"
         )
         self.assertIs(recovery_wait["ignore_errors"], True)
-        self.assertFalse(any("ansible.builtin.fail" in item for item in rescue))
+        capture = rescue[0]["ansible.builtin.set_fact"]
+        self.assertEqual(
+            capture["_kb_batch_original_failure"], "{{ ansible_failed_result }}"
+        )
+        self.assertIn("ansible.builtin.fail", rescue[-1])
+        self.assertIn(
+            "_kb_batch_original_failure",
+            rescue[-1]["ansible.builtin.fail"]["msg"],
+        )
 
 
 class Kb04KeyRotationSafetyTests(unittest.TestCase):
