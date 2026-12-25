@@ -48,6 +48,7 @@
         state: present
         allow_downgrade: false
         lock_timeout: "{{ kibana_dnf_lock_timeout }}"
+        disablerepo: "{{ '*' if (hostvars[item]._kb_package_repos_fact | length) > 0 else omit }}"
         enablerepo: "{{ hostvars[item]._kb_package_repos_fact if (hostvars[item]._kb_package_repos_fact | length) > 0 else omit }}"
       delegate_to: "{{ item }}"
       loop: "{{ _kb_upgrade_hosts | map('extract', hostvars) | selectattr('_kb_pkg_mgr', 'equalto', 'dnf') | map(attribute='inventory_hostname') | list }}"

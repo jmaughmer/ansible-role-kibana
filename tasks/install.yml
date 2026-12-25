@@ -15,6 +15,7 @@
     name: "kibana-{{ kibana_version }}"
     state: present
     lock_timeout: "{{ kibana_dnf_lock_timeout }}"
+    disablerepo: "{{ '*' if _kb_package_repos | length > 0 else omit }}"
     enablerepo: "{{ _kb_package_repos if _kb_package_repos | length > 0 else omit }}"
   async: "{{ 0 if ansible_check_mode else kibana_download_async_timeout }}"
   poll: "{{ kibana_download_async_poll }}"

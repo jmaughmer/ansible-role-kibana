@@ -342,5 +342,23 @@ class Kb14ElasticsearchCompatibilityTests(unittest.TestCase):
         self.assertIn("json.username", str(tasks))
 
 
+class Kb15DnfRepositoryPolicyTests(unittest.TestCase):
+    def test_query_install_and_upgrade_use_the_same_repository_scope(self):
+        install = load_yaml("tasks/install.yml")
+        install_task = next(
+            task for task in install
+            if task.get("name") == "Install | Install Kibana package (dnf)"
+        )
+        self.assertIn("disablerepo", install_task["ansible.builtin.dnf"])
+        upgrade = load_yaml("tasks/upgrade.yml")
+        upgrade_task = next(
+            task for task in upgrade[2]["block"]
+            if task.get("name") == "Upgrade | Upgrade Kibana package (dnf)"
+        )
+        self.assertIn("disablerepo", upgrade_task["ansible.builtin.dnf"])
+        query = (ROOT / "tasks/package_version_check.yml").read_text()
+        self.assertIn("--disablerepo=*", query)
+
+
 if __name__ == "__main__":
     unittest.main()
