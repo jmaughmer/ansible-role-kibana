@@ -67,8 +67,16 @@ class Kb02CoordinatedUpgradeRecoveryTests(unittest.TestCase):
             "/.ansible-upgrade-quarantine" in task.get("ansible.builtin.copy", {}).get("dest", "")
             for task in rescue
         ))
-        self.assertFalse(any("ansible.builtin.fail" in task for task in rescue))
-        self.assertTrue(all(task.get("failed_when") is False for task in rescue[1:]))
+        capture = rescue[0]["ansible.builtin.set_fact"]
+        self.assertEqual(
+            capture["_kb_upgrade_original_failure"], "{{ ansible_failed_result }}"
+        )
+        self.assertIn("ansible.builtin.fail", rescue[-1])
+        self.assertIn(
+            "_kb_upgrade_original_failure",
+            rescue[-1]["ansible.builtin.fail"]["msg"],
+        )
+        self.assertTrue(all(task.get("failed_when") is False for task in rescue[1:-1]))
 
 
 class Kb03RollingRestartRecoveryTests(unittest.TestCase):
