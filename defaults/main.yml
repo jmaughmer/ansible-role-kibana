@@ -210,11 +210,13 @@ kibana_force_restart: false
 kibana_restart_batch_size: 1
 kibana_restart_pause_seconds: 0
 
-# Readiness probe: /api/status must answer (200, or 401 when anonymous status is
-# not allowed). When credentials are set the overall level must be "available".
+# Readiness probe: /api/status must answer 200 with overall.level "available".
+# Anonymous 401 and degraded 200 responses are not ready.  Certificate
+# verification can be disabled only as an explicit migration option.
 kibana_status_check_host: "{{ inventory_hostname }}"
 kibana_status_username: ""
 kibana_status_password: ""
+kibana_status_validate_certs: true
 kibana_ready_retries: 60
 kibana_ready_delay: 5
 # The first instance started after an upgrade runs saved object migrations.

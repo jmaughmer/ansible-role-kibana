@@ -300,5 +300,22 @@ class Kb12FapolicydAtomicTests(unittest.TestCase):
             self.assertEqual(trust.read_text(), "old contents")
 
 
+class Kb13ReadinessTests(unittest.TestCase):
+    def test_ready_requires_available_and_tls_policy_is_explicit(self):
+        ready = load_yaml("tasks/wait_ready.yml")[0]
+        uri = ready["ansible.builtin.uri"]
+        self.assertEqual(uri["status_code"], [200, 503])
+        self.assertIn("overall.level", ready["until"])
+        self.assertNotIn("401", ready["until"])
+        self.assertIn("kibana_status_validate_certs", uri["validate_certs"])
+        preflight = load_yaml("tasks/preflight.yml")
+        tls = next(
+            task for task in preflight
+            if task.get("name") == "Preflight | Verify TLS material"
+        )
+        self.assertIn("kibana_status_validate_certs", str(tls))
+        self.assertIn("_kb_status_ca_file_fact", str(tls))
+
+
 if __name__ == "__main__":
     unittest.main()

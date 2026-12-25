@@ -5,8 +5,8 @@
 #   _kb_wait_retries  optional, defaults to kibana_ready_retries
 #
 # Kibana answers 503 until startup (including saved object migrations) has
-# finished. Without status credentials 200/401 means ready; with credentials the
-# overall status level must be "available".
+# finished.  Only a 200 response with overall.level "available" is ready;
+# anonymous 401 and degraded 200 responses are not accepted.
 #
 # The task runs from the leader for every instance, so the per-host values —
 # CA file and status credentials — are read from hostvars[_kb_wait_host].
@@ -25,18 +25,18 @@
     force_basic_auth: "{{ (hostvars[_kb_wait_host].kibana_status_username | default('') | length) > 0 }}"
     # The CA is installed from inline content or from a path on the host (as
     # ansible-role-elastic-tls provides it); either way it ends up in this file.
-    ca_path: "{{ hostvars[_kb_wait_host]._kb_status_ca_file_fact if (hostvars[_kb_wait_host]._kb_status_ca_file_fact | length) > 0 else omit }}"
-    validate_certs: true
+    ca_path: >-
+      {{ hostvars[_kb_wait_host]._kb_status_ca_file_fact
+         if (hostvars[_kb_wait_host].kibana_status_validate_certs | default(true) | bool)
+            and (hostvars[_kb_wait_host]._kb_status_ca_file_fact | length) > 0 else omit }}
+    validate_certs: "{{ hostvars[_kb_wait_host].kibana_status_validate_certs | default(true) | bool }}"
     timeout: "{{ kibana_api_timeout }}"
-    status_code: [200, 401, 503]
+    status_code: [200, 503]
   delegate_to: "{{ _kb_wait_host }}"
   register: _kb_ready
   until: >-
     (_kb_ready.status | default(-1)) == 200
-    and ((_kb_ready.json.status.overall.level | default('')) == 'available'
-         or (hostvars[_kb_wait_host].kibana_status_username | default('') | length) == 0)
-    or ((_kb_ready.status | default(-1)) == 401
-        and (hostvars[_kb_wait_host].kibana_status_username | default('') | length) == 0)
+    and (_kb_ready.json.status.overall.level | default('')) == 'available'
   retries: "{{ _kb_wait_retries | default(kibana_ready_retries) }}"
   delay: "{{ kibana_ready_delay }}"
   no_log: "{{ kibana_no_log }}"

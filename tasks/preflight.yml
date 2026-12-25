@@ -259,10 +259,16 @@
         not (kibana_server_ssl_enabled | bool)
         or ((_kb_ssl_entry.certificate.content is defined or _kb_ssl_entry.certificate.path is defined)
             and (_kb_ssl_entry.key.content is defined or _kb_ssl_entry.key.path is defined))
+      - >-
+        not (kibana_server_ssl_enabled | bool)
+        or not (kibana_status_validate_certs | bool)
+        or (_kb_status_ca_file_fact | length) > 0
     fail_msg: >-
       A CA certificate for Elasticsearch is required (kibana_elasticsearch_ca_certificate,
       kibana_elasticsearch_ca_certificate_path or kibana_ssl_ca_certificate), and with
       kibana_server_ssl_enabled the entry '{{ kibana_ssl_certificate_name }}' in ssl_certificates or
       elastic_tls_ssl_certificates needs a certificate and a key, given as content or as a path on the host.
+      HTTPS readiness also needs a status CA; set kibana_status_validate_certs:false only for an
+      explicit migration when the status endpoint uses a different trust chain.
     quiet: true
   no_log: "{{ kibana_no_log }}"
