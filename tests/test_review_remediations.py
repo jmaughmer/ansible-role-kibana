@@ -1,0 +1,33 @@
+"""Focused static/mocked checks for the review remediation commits.
+
+These tests never invoke Molecule or contact lab infrastructure.
+"""
+
+from pathlib import Path
+import unittest
+
+import yaml
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def load_yaml(relative_path):
+    return yaml.safe_load((ROOT / relative_path).read_text())
+
+
+class Kb01MoleculeSafetyTests(unittest.TestCase):
+    def test_vmid_fallbacks_are_removed_and_destroy_is_not_in_sequence(self):
+        scenario = load_yaml("molecule/default/molecule.yml")
+        platforms = scenario["platforms"]
+        for index, platform in enumerate(platforms):
+            self.assertEqual(
+                platform["newid"],
+                "${LAB_VMID_%d:?LAB_VMID_%d is required; use mlab on the control CT}"
+                % (index, index),
+            )
+        self.assertNotIn("destroy", scenario["scenario"]["test_sequence"])
+
+
+if __name__ == "__main__":
+    unittest.main()

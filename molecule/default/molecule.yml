@@ -42,21 +42,21 @@ driver:
 platforms:
   - name: kibana-default-es
     template_name: ${LAB_TEMPLATE:-template-alma9}
-    newid: ${LAB_VMID_0:-9270}
+    newid: ${LAB_VMID_0:?LAB_VMID_0 is required; use mlab on the control CT}
     groups: [elasticsearch]
     memory: 6144          # Elasticsearch heap plus page cache (driver patch)
     cores: 2
 
   - name: kibana-default-kb1
     template_name: ${LAB_TEMPLATE:-template-alma9}
-    newid: ${LAB_VMID_1:-9271}
+    newid: ${LAB_VMID_1:?LAB_VMID_1 is required; use mlab on the control CT}
     groups: [kibana]
     memory: 3072
     cores: 2
 
   - name: kibana-default-kb2
     template_name: ${LAB_TEMPLATE:-template-alma9}
-    newid: ${LAB_VMID_2:-9272}
+    newid: ${LAB_VMID_2:?LAB_VMID_2 is required; use mlab on the control CT}
     groups: [kibana]
     memory: 3072
     cores: 2
@@ -74,7 +74,6 @@ verifier:
 
 scenario:
   test_sequence:
-    - destroy
     - syntax
     - create
     - prepare
@@ -83,4 +82,3 @@ scenario:
     - check
     - side_effect
     - verify
-    - destroy
