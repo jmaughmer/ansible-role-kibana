@@ -74,6 +74,42 @@
     - _kb_deployment_upgrade | bool
     - not (kibana_upgrade_allow_partial | bool)
 
+# A partial upgrade is permitted only when every omitted instance is already
+# stopped.  The read-only probe also fails closed for an unreachable member.
+- name: Preflight | Check omitted instances for a partial upgrade
+  ansible.builtin.command:
+    cmd: systemctl is-active kibana
+  delegate_to: "{{ item }}"
+  loop: "{{ groups[kibana_group] | default([]) | difference(ansible_play_hosts) }}"
+  register: _kb_omitted_service_state
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  run_once: true
+  when:
+    - _kb_deployment_upgrade | bool
+    - kibana_upgrade_allow_partial | bool
+    - (groups[kibana_group] | default([]) | difference(ansible_play_hosts) | length) > 0
+
+- name: Preflight | Verify omitted instances are stopped for a partial upgrade
+  ansible.builtin.assert:
+    that:
+      - >-
+        _kb_omitted_service_state.results
+        | selectattr('stdout', 'defined') | map(attribute='stdout') | map('trim')
+        | select('in', ['inactive', 'failed', 'unknown']) | list | length
+        == _kb_omitted_service_state.results | length
+    fail_msg: >-
+      kibana_upgrade_allow_partial requires every instance omitted by --limit to be stopped;
+      {{ groups[kibana_group] | default([]) | difference(ansible_play_hosts) }} could not be verified.
+      Run without --limit or stop those instances first.
+    quiet: true
+  run_once: true
+  when:
+    - _kb_deployment_upgrade | bool
+    - kibana_upgrade_allow_partial | bool
+    - (groups[kibana_group] | default([]) | difference(ansible_play_hosts) | length) > 0
+
 - name: Preflight | Verify node roles and tuning values
   ansible.builtin.assert:
     that:
@@ -143,10 +179,15 @@
 - name: Preflight | Verify encryption keys are identical on every instance
   ansible.builtin.assert:
     that:
-      - ansible_play_hosts | map('extract', hostvars, '_kb_key_fingerprints') | unique | list | length == 1
+      - >-
+        ((groups[kibana_group] | default([]) | difference(ansible_play_hosts) | length) > 0
+         and (kibana_upgrade_allow_partial | bool))
+        or (groups[kibana_group] | default([]) | map('extract', hostvars)
+            | map(attribute='_kb_key_fingerprints', default={}) | unique | list | length == 1)
     fail_msg: >-
       Encryption keys differ between Kibana instances. All instances of a deployment must share the
-      same kibana_*_encryption_key values or sessions and encrypted saved objects break.
+      same kibana_*_encryption_key values or sessions and encrypted saved objects break. A partial
+      run is accepted only with kibana_upgrade_allow_partial:true and every omitted instance stopped.
     quiet: true
   run_once: true
 

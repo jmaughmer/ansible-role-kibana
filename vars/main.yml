@@ -119,11 +119,15 @@ _kb_status_url: >-
      ~ (kibana_server_base_path if (kibana_server_base_path | length > 0 and kibana_server_rewrite_base_path | bool) else '')
      ~ '/api/status' }}
 
-# Any instance changing version, or an interrupted upgrade, requires the
-# coordinated all-instance path.
+# Any instance in the full inventory group changing version, an interrupted
+# upgrade, or an unobserved omitted member requires the coordinated path.  The
+# last case makes a limited play fail closed instead of hiding an upgrade.
 _kb_deployment_upgrade: >-
   {{ (_kb_resume_upgrade | default(false) | bool)
-     or ((ansible_play_hosts | map('extract', hostvars, '_kb_version_changing') | select | list | length) > 0) }}
+     or ((groups[kibana_group] | default([])
+          | map('extract', hostvars) | selectattr('_kb_version_changing', 'defined')
+          | selectattr('_kb_version_changing') | list | length) > 0)
+     or ((groups[kibana_group] | default([]) | difference(ansible_play_hosts) | length) > 0) }}
 
 # Authorization header for Elasticsearch requests made with Kibana's credentials
 _kb_es_auth_headers: >-

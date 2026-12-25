@@ -116,5 +116,21 @@ class Kb05InterruptedOperationTests(unittest.TestCase):
         self.assertIn("Rolling restart | Clear completed restart request", {task.get("name") for task in batch["block"]})
 
 
+class Kb06FullGroupSafetyTests(unittest.TestCase):
+    def test_limited_play_cannot_hide_group_changes(self):
+        variables = (ROOT / "vars/main.yml").read_text()
+        self.assertIn("groups[kibana_group]", variables)
+        self.assertIn("difference(ansible_play_hosts)", variables)
+        preflight = load_yaml("tasks/preflight.yml")
+        names = {task.get("name") for task in preflight}
+        self.assertIn("Preflight | Check omitted instances for a partial upgrade", names)
+        self.assertIn("Preflight | Verify omitted instances are stopped for a partial upgrade", names)
+        key_check = next(
+            task for task in preflight
+            if task.get("name") == "Preflight | Verify encryption keys are identical on every instance"
+        )
+        self.assertIn("groups[kibana_group]", str(key_check))
+
+
 if __name__ == "__main__":
     unittest.main()
