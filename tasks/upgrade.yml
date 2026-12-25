@@ -7,8 +7,9 @@
 - name: Upgrade | Build upgrade plan
   ansible.builtin.set_fact:
     _kb_upgrade_hosts: >-
-      {{ ansible_play_hosts | map('extract', hostvars) | selectattr('_kb_version_changing')
-         | map(attribute='inventory_hostname') | list }}
+      {{ ansible_play_hosts | list if (_kb_resume_upgrade | default(false) | bool)
+         else (ansible_play_hosts | map('extract', hostvars) | selectattr('_kb_version_changing')
+               | map(attribute='inventory_hostname') | list) }}
     _kb_upgrade_leader: "{{ ansible_play_hosts | first }}"
 
 - name: Upgrade | Show plan
@@ -147,6 +148,29 @@
       loop: "{{ ansible_play_hosts | reject('equalto', _kb_upgrade_leader) | list }}"
       loop_control:
         loop_var: _kb_wait_host
+
+    - name: Upgrade | Mark interrupted upgrade recovered
+      ansible.builtin.set_fact:
+        _kb_upgrade_recovered: true
+        _kb_resume_upgrade: false
+      delegate_to: "{{ item }}"
+      loop: "{{ ansible_play_hosts }}"
+
+    - name: Upgrade | Clear completed upgrade quarantine
+      ansible.builtin.file:
+        path: "{{ hostvars[item]._kb_upgrade_quarantine_file }}"
+        state: absent
+      delegate_to: "{{ item }}"
+      loop: "{{ ansible_play_hosts }}"
+      failed_when: false
+
+    - name: Upgrade | Clear completed rolling restart requests
+      ansible.builtin.file:
+        path: "{{ hostvars[item]._kb_restart_marker_file }}"
+        state: absent
+      delegate_to: "{{ item }}"
+      loop: "{{ ansible_play_hosts }}"
+      failed_when: false
 
   rescue:
     # Keep every instance quarantined: after a failed migration, starting a

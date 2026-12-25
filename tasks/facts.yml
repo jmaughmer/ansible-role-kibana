@@ -53,3 +53,24 @@
 - name: Facts | Derive version facts
   ansible.builtin.set_fact:
     _kb_version_changing: "{{ (_kb_installed_version | length) > 0 and _kb_installed_version != kibana_version }}"
+
+# Markers are deliberately persistent: a rerun must not mistake unchanged
+# files for a completed restart or migration.
+- name: Facts | Read interrupted upgrade marker
+  ansible.builtin.slurp:
+    src: "{{ _kb_upgrade_quarantine_file }}"
+  register: _kb_upgrade_marker_raw
+  failed_when: false
+  check_mode: false
+
+- name: Facts | Read interrupted rolling restart marker
+  ansible.builtin.slurp:
+    src: "{{ _kb_restart_marker_file }}"
+  register: _kb_restart_marker_raw
+  failed_when: false
+  check_mode: false
+
+- name: Facts | Resume interrupted operations
+  ansible.builtin.set_fact:
+    _kb_resume_upgrade: "{{ _kb_upgrade_marker_raw.content is defined }}"
+    _kb_restart_required: "{{ _kb_restart_marker_raw.content is defined }}"

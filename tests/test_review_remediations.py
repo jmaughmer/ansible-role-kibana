@@ -101,5 +101,20 @@ class Kb04KeyRotationSafetyTests(unittest.TestCase):
         self.assertIn("_kb_roll_key_rotation", refusal["when"])
 
 
+class Kb05InterruptedOperationTests(unittest.TestCase):
+    def test_markers_resume_upgrade_and_rolling_restart(self):
+        facts = load_yaml("tasks/facts.yml")
+        names = {task.get("name") for task in facts}
+        self.assertIn("Facts | Read interrupted upgrade marker", names)
+        self.assertIn("Facts | Read interrupted rolling restart marker", names)
+        main = load_yaml("tasks/main.yml")
+        self.assertIn("Recover interrupted upgrade", {task.get("name") for task in main})
+        upgrade = load_yaml("tasks/upgrade.yml")
+        self.assertIn("_kb_resume_upgrade", upgrade[0]["ansible.builtin.set_fact"]["_kb_upgrade_hosts"])
+        self.assertIn("Upgrade | Mark interrupted upgrade recovered", {task.get("name") for task in upgrade[2]["block"]})
+        batch = load_yaml("tasks/restart_batch.yml")[0]
+        self.assertIn("Rolling restart | Clear completed restart request", {task.get("name") for task in batch["block"]})
+
+
 if __name__ == "__main__":
     unittest.main()

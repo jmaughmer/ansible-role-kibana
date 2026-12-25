@@ -9,6 +9,17 @@
   ansible.builtin.import_tasks: preflight.yml
   tags: [kibana, always]
 
+# Recover a persisted interrupted upgrade before any ordinary convergence.
+- name: Recover interrupted upgrade
+  ansible.builtin.include_tasks:
+    file: upgrade.yml
+    apply:
+      tags: [kibana, kibana_service]
+  when:
+    - inventory_hostname == ansible_play_hosts | first
+    - _kb_resume_upgrade | default(false) | bool
+  tags: [kibana, kibana_service]
+
 - name: Configure package repository
   ansible.builtin.import_tasks: repository.yml
   when: kibana_repo_source != 'none'
@@ -66,6 +77,7 @@
   when:
     - inventory_hostname == ansible_play_hosts | first
     - _kb_deployment_upgrade | bool
+    - not (_kb_upgrade_recovered | default(false) | bool)
   tags: [kibana, kibana_service]
 
 - name: Rolling restart
@@ -76,4 +88,5 @@
   when:
     - inventory_hostname == ansible_play_hosts | first
     - not (_kb_deployment_upgrade | bool)
+    - not (_kb_upgrade_recovered | default(false) | bool)
   tags: [kibana, kibana_service]

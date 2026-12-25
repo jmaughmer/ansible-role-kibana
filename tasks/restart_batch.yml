@@ -15,6 +15,13 @@
       loop_control:
         loop_var: _kb_wait_host
 
+    - name: Rolling restart | Clear completed restart request
+      ansible.builtin.file:
+        path: "{{ hostvars[item]._kb_restart_marker_file }}"
+        state: absent
+      delegate_to: "{{ item }}"
+      loop: "{{ _kb_batch }}"
+
     - name: Rolling restart | Pause before next batch
       ansible.builtin.pause:
         seconds: "{{ kibana_restart_pause_seconds }}"

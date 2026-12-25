@@ -26,8 +26,19 @@
   ansible.builtin.set_fact:
     _kb_needs_rolling: >-
       {{ (_kb_is_running | bool)
+         and not (_kb_deployment_upgrade | bool)
+         and not (_kb_resume_upgrade | default(false) | bool)
          and ((kibana_force_restart | bool)
               or ((_kb_restart_required | bool) and (kibana_restart_on_change | bool))) }}
+
+- name: Service | Persist rolling restart request
+  ansible.builtin.copy:
+    content: "{{ {'requested': true} | to_nice_json }}"
+    dest: "{{ _kb_restart_marker_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+  when: _kb_needs_rolling | bool
 
 - name: Service | Report restarts that were skipped
   ansible.builtin.debug:

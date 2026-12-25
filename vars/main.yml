@@ -17,6 +17,8 @@ _kb_apt_source: "/etc/apt/sources.list.d/elastic-{{ _kb_major_version }}.x.sourc
 _kb_sysconfig_file: "{{ '/etc/default/kibana' if ansible_facts['os_family'] == 'Debian' else '/etc/sysconfig/kibana' }}"
 _kb_keystore_path: "{{ kibana_conf_dir }}/kibana.keystore"
 _kb_keystore_state_file: "{{ kibana_conf_dir }}/.ansible-keystore-state.json"
+_kb_upgrade_quarantine_file: "{{ kibana_path_data }}/.ansible-upgrade-quarantine"
+_kb_restart_marker_file: "{{ kibana_path_data }}/.ansible-restart-required"
 # The package CLIs locate the configuration directory through this variable.
 _kb_cli_env:
   KBN_PATH_CONF: "{{ kibana_conf_dir }}"
@@ -117,9 +119,11 @@ _kb_status_url: >-
      ~ (kibana_server_base_path if (kibana_server_base_path | length > 0 and kibana_server_rewrite_base_path | bool) else '')
      ~ '/api/status' }}
 
-# Any instance in the play changing version -> coordinated all-instance upgrade
+# Any instance changing version, or an interrupted upgrade, requires the
+# coordinated all-instance path.
 _kb_deployment_upgrade: >-
-  {{ (ansible_play_hosts | map('extract', hostvars, '_kb_version_changing') | select | list | length) > 0 }}
+  {{ (_kb_resume_upgrade | default(false) | bool)
+     or ((ansible_play_hosts | map('extract', hostvars, '_kb_version_changing') | select | list | length) > 0) }}
 
 # Authorization header for Elasticsearch requests made with Kibana's credentials
 _kb_es_auth_headers: >-
