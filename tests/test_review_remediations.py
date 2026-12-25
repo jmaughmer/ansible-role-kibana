@@ -29,5 +29,19 @@ class Kb01MoleculeSafetyTests(unittest.TestCase):
         self.assertNotIn("destroy", scenario["scenario"]["test_sequence"])
 
 
+class X01RawRunGuidanceTests(unittest.TestCase):
+    def test_documentation_requires_mlab_and_prohibits_raw_runs(self):
+        readme = (ROOT / "README.md").read_text()
+        scenario = (ROOT / "molecule/default/molecule.yml").read_text()
+        for text in (readme, scenario):
+            self.assertIn("prohibited", text.lower())
+            self.assertIn("mlab", text)
+        self.assertNotIn("default VMID band (9270", readme)
+        self.assertNotIn("newid: ${LAB_VMID_0:-", scenario)
+        for text in (readme, scenario):
+            self.assertNotIn("\nmolecule test", text)
+            self.assertNotIn(" molecule test", text)
+
+
 if __name__ == "__main__":
     unittest.main()

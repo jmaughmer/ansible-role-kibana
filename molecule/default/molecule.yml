@@ -6,16 +6,12 @@
 # inventory/group_vars/all.yml sets ansible_become so the plays run as root.
 #
 # All Proxmox connection details live in the driver's secrets file on the
-# control machine, not here. Default VMIDs are the repo's 9270-9272 band, via
-# LAB_VMID_0/1/2 so the lab's `mlab` runner can claim a free band per run and
-# allow parallel runs of this repo; a plain molecule test uses the pinned band,
-# one lab run of this repo at a time.
+# control machine, not here. Raw Molecule invocation is prohibited, even when
+# VMIDs are explicitly supplied. The control CT's `mlab` runner must claim and
+# export LAB_VMID_0/1/2; the scenario fails closed if they are absent.
 #
-# Run on the lab's molecule control machine:
-#   /root/labnet/mlab test -s default              # parallel-safe, recommended
-#   molecule test                                  # pinned band
-#   LAB_TEMPLATE=template-alma10 molecule test     # the other EL release
-#   LAB_TEMPLATE=template-ubuntu-2404 molecule test
+# Run only on the lab's molecule control machine:
+#   /root/labnet/mlab test -s default
 #
 # The sequence adds `check` (converge in check mode on the converged hosts)
 # after the idempotence check, and side_effect.yml (restarts) before verify.
