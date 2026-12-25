@@ -23,10 +23,27 @@
         - (_kb_batch_index + 1) < (_kb_roll_batches | length)
 
   rescue:
-    - name: Rolling restart | Stop after failed batch
-      ansible.builtin.fail:
+    # Recover every host in the failed batch, not just the host whose task
+    # failed.  Later batches remain stopped by the original block error.
+    - name: Rolling restart | Start every instance in the failed batch
+      ansible.builtin.systemd:
+        name: kibana
+        state: started
+        no_block: true
+      delegate_to: "{{ item }}"
+      loop: "{{ _kb_batch }}"
+      failed_when: false
+
+    - name: Rolling restart | Check recovery of every instance in the failed batch
+      ansible.builtin.include_tasks: wait_ready.yml
+      loop: "{{ _kb_batch }}"
+      loop_control:
+        loop_var: _kb_wait_host
+      ignore_errors: true
+
+    - name: Rolling restart | Report the failed batch
+      ansible.builtin.debug:
         msg: >-
-          Kibana did not become ready on [{{ _kb_batch | join(', ') }}] after a restart
-          ('{{ ansible_failed_task.name | default('unknown') }}'). No further instances were restarted.
-          Check `journalctl -u kibana` and {{ kibana_log_file }} - unknown or invalid settings in
-          kibana.yml prevent Kibana from starting.
+          Kibana did not become ready on [{{ _kb_batch | join(', ') }}] after a restart.
+          Recovery was attempted on every instance in this batch; inspect
+          {{ kibana_log_file }} and `journalctl -u kibana` before retrying.

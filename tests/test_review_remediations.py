@@ -59,5 +59,24 @@ class Kb02CoordinatedUpgradeRecoveryTests(unittest.TestCase):
         self.assertTrue(all(task.get("failed_when") is False for task in rescue[1:]))
 
 
+class Kb03RollingRestartRecoveryTests(unittest.TestCase):
+    def test_rescue_recovers_whole_failed_batch(self):
+        task = load_yaml("tasks/restart_batch.yml")[0]
+        rescue = task["rescue"]
+        start = next(
+            item for item in rescue
+            if "ansible.builtin.systemd" in item
+        )
+        self.assertEqual(start["ansible.builtin.systemd"]["state"], "started")
+        self.assertEqual(start["loop"], "{{ _kb_batch }}")
+        self.assertIs(start["failed_when"], False)
+        recovery_wait = next(
+            item for item in rescue
+            if item.get("ansible.builtin.include_tasks") == "wait_ready.yml"
+        )
+        self.assertIs(recovery_wait["ignore_errors"], True)
+        self.assertFalse(any("ansible.builtin.fail" in item for item in rescue))
+
+
 if __name__ == "__main__":
     unittest.main()
