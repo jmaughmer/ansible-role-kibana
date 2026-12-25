@@ -50,7 +50,8 @@
       loop: "{{ _kb_batch }}"
       loop_control:
         loop_var: _kb_wait_host
-      ignore_errors: true
+      vars:
+        _kb_wait_recovery: true
 
     - name: Rolling restart | Report the failed batch
       ansible.builtin.debug:

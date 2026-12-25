@@ -94,7 +94,13 @@ class Kb03RollingRestartRecoveryTests(unittest.TestCase):
             item for item in rescue
             if item.get("ansible.builtin.include_tasks") == "wait_ready.yml"
         )
-        self.assertIs(recovery_wait["ignore_errors"], True)
+        self.assertNotIn("ignore_errors", recovery_wait)
+        self.assertIs(recovery_wait["vars"]["_kb_wait_recovery"], True)
+        ready = load_yaml("tasks/wait_ready.yml")[0]
+        self.assertEqual(
+            ready["ignore_errors"],
+            "{{ _kb_wait_recovery | default(false) | bool }}",
+        )
         capture = rescue[0]["ansible.builtin.set_fact"]
         self.assertEqual(
             capture["_kb_batch_original_failure"], "{{ ansible_failed_result }}"

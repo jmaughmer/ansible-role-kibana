@@ -40,5 +40,8 @@
   retries: "{{ _kb_wait_retries | default(kibana_ready_retries) }}"
   delay: "{{ kibana_ready_delay }}"
   no_log: "{{ kibana_no_log }}"
+  # Recovery includes must opt in on this task itself: an include-level
+  # ignore_errors is not propagated to tasks in the included file.
+  ignore_errors: "{{ _kb_wait_recovery | default(false) | bool }}"
   # A skipped probe must not be retried as a failed readiness check.
   when: not (ansible_check_mode | bool)
