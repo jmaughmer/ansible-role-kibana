@@ -85,7 +85,9 @@
       until: _kb_apt_update is not failed
       retries: "{{ kibana_task_retries }}"
       delay: "{{ kibana_task_delay }}"
-      when: _kb_apt_source_file is changed or _kb_apt_key is changed
+      when:
+        - _kb_apt_source_file is changed or _kb_apt_key is changed
+        - not (ansible_check_mode | bool)
 
 # ---------------------------------------------------------------- satellite
 # The repository comes from Red Hat Satellite / Katello through

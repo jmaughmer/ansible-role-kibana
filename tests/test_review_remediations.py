@@ -198,5 +198,27 @@ class Kb09EarlyElasticsearchValidationTests(unittest.TestCase):
         self.assertIn("_kb_es_ca_temp", str(wrapper))
 
 
+class Kb10CheckModeTests(unittest.TestCase):
+    def test_mutating_orchestration_is_skipped_in_check_mode(self):
+        ready = load_yaml("tasks/wait_ready.yml")[0]
+        self.assertIn("ansible_check_mode", ready["when"])
+        upgrade = load_yaml("tasks/upgrade.yml")
+        stop_wait = next(
+            task for task in upgrade[2]["block"]
+            if task.get("name") == "Upgrade | Wait for every instance to stop"
+        )
+        self.assertIn("ansible_check_mode", stop_wait["when"])
+        for path, name in (
+            ("tasks/package_version_check.yml", "Install | Update the apt package index"),
+            ("tasks/repository.yml", "Repository | Update the apt package index"),
+        ):
+            tasks = list(walk_tasks(load_yaml(path)))
+            task = next(item for item in tasks if item.get("name") == name)
+            self.assertIn("ansible_check_mode", str(task["when"]))
+        main = load_yaml("tasks/main.yml")
+        early = next(task for task in main if task.get("name") == "Validate Elasticsearch before mutations")
+        self.assertIn("ansible_check_mode", str(early["when"]))
+
+
 if __name__ == "__main__":
     unittest.main()

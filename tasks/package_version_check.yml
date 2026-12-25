@@ -14,7 +14,9 @@
   delay: "{{ kibana_task_delay }}"
   changed_when: false
   check_mode: false
-  when: _kb_pkg_mgr == 'apt'
+  when:
+    - _kb_pkg_mgr == 'apt'
+    - not (ansible_check_mode | bool)
 
 # apt-cache madison prints 'kibana | 9.5.4 | <source>' per version.
 - name: Install | Query available Kibana versions

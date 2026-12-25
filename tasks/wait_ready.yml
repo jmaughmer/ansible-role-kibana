@@ -40,3 +40,5 @@
   retries: "{{ _kb_wait_retries | default(kibana_ready_retries) }}"
   delay: "{{ kibana_ready_delay }}"
   no_log: "{{ kibana_no_log }}"
+  # A skipped probe must not be retried as a failed readiness check.
+  when: not (ansible_check_mode | bool)

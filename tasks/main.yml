@@ -22,7 +22,9 @@
 
 - name: Validate Elasticsearch before mutations
   ansible.builtin.import_tasks: elasticsearch_preflight.yml
-  when: kibana_elasticsearch_check | bool
+  when:
+    - kibana_elasticsearch_check | bool
+    - not (ansible_check_mode | bool)
   tags: [kibana, kibana_config, kibana_keystore]
 
 - name: Configure package repository
@@ -62,6 +64,7 @@
     - kibana_elasticsearch_check | bool
     - kibana_elasticsearch_auth == 'basic'
     - kibana_elasticsearch_manage_password | bool
+    - not (ansible_check_mode | bool)
   tags: [kibana, kibana_config, kibana_keystore]
 
 - name: Revalidate Elasticsearch after password management
@@ -70,6 +73,7 @@
     - kibana_elasticsearch_check | bool
     - kibana_elasticsearch_auth == 'basic'
     - kibana_elasticsearch_manage_password | bool
+    - not (ansible_check_mode | bool)
   tags: [kibana, kibana_config, kibana_keystore]
 
 - name: Manage keystore
