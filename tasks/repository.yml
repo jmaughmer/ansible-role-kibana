@@ -61,7 +61,7 @@
           {{ _kb_apt_source }} already exists with different URI or signing settings. Reconcile
           the shared Elastic repository ownership/settings before running this role; no source or
           keyring was changed.
-      quiet: true
+        quiet: true
 
     - name: Repository | Create the apt keyring directory
       ansible.builtin.file:
