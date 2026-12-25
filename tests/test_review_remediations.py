@@ -378,5 +378,22 @@ class Kb17TargetConsistencyTests(unittest.TestCase):
         self.assertIn("_kb_role_default_version", facts)
 
 
+class X04SharedAptSafetyTests(unittest.TestCase):
+    def test_signed_source_conflict_and_rotation_policy(self):
+        repository = (ROOT / "tasks/repository.yml").read_text()
+        self.assertNotIn("Trusted: yes", repository)
+        self.assertIn("Refuse to overwrite a conflicting shared apt source", repository)
+        self.assertIn("_kb_apt_source_desired", repository)
+        self.assertIn("kibana_repo_gpgkey_rotate", repository)
+        self.assertIn("kibana_repo_gpgkey_checksum", repository)
+        variables = (ROOT / "vars/main.yml").read_text()
+        self.assertIn("Signed-By: {{ _kb_apt_keyring }}", variables)
+        preflight = load_yaml("tasks/preflight.yml")
+        self.assertIn(
+            "Preflight | Verify shared apt repository signing",
+            {task.get("name") for task in preflight},
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

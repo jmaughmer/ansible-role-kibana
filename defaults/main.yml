@@ -38,6 +38,10 @@ kibana_repo_baseurl: >-
   https://artifacts.elastic.co/packages/{{ _kb_major_version }}.x/{{ 'apt' if ansible_facts['os_family'] == 'Debian' else 'yum' }}
 kibana_repo_gpgkey: "https://artifacts.elastic.co/GPG-KEY-elasticsearch"
 kibana_repo_gpgcheck: true
+# Optional get_url checksum in 'sha256:<hex>' form. Keyring replacement is
+# deliberately opt-in so another Elastic role cannot silently change trust.
+kibana_repo_gpgkey_checksum: ""
+kibana_repo_gpgkey_rotate: false
 
 # --- kibana_repo_source: satellite ---
 # Repository id as listed by `subscription-manager repos --list`, normally

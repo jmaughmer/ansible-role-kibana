@@ -74,6 +74,17 @@
       kibana_satellite_repo_overrides cannot set enabled (use the state setting), baseurl or name.
     quiet: true
 
+- name: Preflight | Verify shared apt repository signing
+  ansible.builtin.assert:
+    that:
+      - >-
+        kibana_repo_source != 'elastic' or ansible_facts['os_family'] != 'Debian'
+        or (kibana_repo_gpgcheck | bool)
+    fail_msg: >-
+      Shared Elastic apt sources must use Signed-By verification. Set
+      kibana_repo_gpgcheck:true; Trusted: yes is not supported for this role.
+    quiet: true
+
 - name: Preflight | Verify upgrades include every Kibana instance
   ansible.builtin.assert:
     that:

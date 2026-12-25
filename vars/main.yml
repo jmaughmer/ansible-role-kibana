@@ -13,6 +13,12 @@ _kb_python: "{{ ansible_facts['python']['executable'] | default('/usr/bin/python
 # definition (apt refuses two definitions of one URI with different keys).
 _kb_apt_keyring: /etc/apt/keyrings/elastic.asc
 _kb_apt_source: "/etc/apt/sources.list.d/elastic-{{ _kb_major_version }}.x.sources"
+_kb_apt_source_desired: |
+  Types: deb
+  URIs: {{ kibana_repo_baseurl }}
+  Suites: stable
+  Components: main
+  Signed-By: {{ _kb_apt_keyring }}
 # Environment file the packaged unit reads
 _kb_sysconfig_file: "{{ '/etc/default/kibana' if ansible_facts['os_family'] == 'Debian' else '/etc/sysconfig/kibana' }}"
 _kb_keystore_path: "{{ kibana_conf_dir }}/kibana.keystore"
