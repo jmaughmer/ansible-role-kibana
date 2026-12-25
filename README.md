@@ -470,8 +470,8 @@ too, keeping only its profile and shared memory in `/tmp` and `/dev/shm`.
 
 ## Testing
 
-[`molecule/default/`](molecule/default/) runs the role against three real KVM VMs cloned from the
-Proxmox test lab's fleet onto its isolated labnet network: `kibana-default-es`, a single
+[`molecule/default/`](molecule/default/) runs the role on the control CT through `mlab` against
+three real KVM VMs cloned from the Proxmox test lab's fleet onto VLAN 10: `kibana-default-es`, a single
 Elasticsearch node at the role's default `kibana_version`, and two Kibana instances,
 `kibana-default-kb1` and `kibana-default-kb2`. They are full VMs — SELinux enforcing — the
 paths containers never could.
@@ -500,9 +500,10 @@ ansible-role-elastic-tls leaves them. The sequence is:
      match.
 
 Tests run only through the lab's `mlab` wrapper on the molecule control machine. Raw Molecule
-invocation is prohibited, even with explicit VMIDs. `mlab` claims a free VMID band and an isolated
-ephemeral directory per run and exports `LAB_VMID_0/1/2`; the scenario fails closed if they are
-missing. The driver's connection secrets and SSH key live only in its own config files. Hosts,
+invocation is prohibited, even with explicit VMIDs. `mlab` claims a free VMID band in 9400–9499
+(9350 is reserved for lab-demo) and an isolated ephemeral directory per run, then exports
+`LAB_VMID_0/1/2`; the scenario fails closed if they are missing. Never hand-pick VMIDs. The
+driver's connection secrets and SSH key live only in its own config files. Hosts,
 tokens and subnets never leave the control machine. The Test Lab project's `molecule-labnet/`
 directory documents the lab itself.
 
