@@ -317,5 +317,30 @@ class Kb13ReadinessTests(unittest.TestCase):
         self.assertIn("_kb_status_ca_file_fact", str(tls))
 
 
+class Kb14ElasticsearchCompatibilityTests(unittest.TestCase):
+    def test_identity_privilege_and_version_matrix_are_checked(self):
+        tasks = load_yaml("tasks/elasticsearch_check.yml")
+        names = {task.get("name") for task in tasks}
+        self.assertIn("Elasticsearch | Validate credential identity", names)
+        self.assertIn("Elasticsearch | Validate monitor privilege", names)
+        identity = next(
+            task for task in tasks
+            if task.get("name") == "Elasticsearch | Validate credential identity"
+        )
+        self.assertIn("_security/_authenticate", identity["ansible.builtin.uri"]["url"])
+        privilege = next(
+            task for task in tasks
+            if task.get("name") == "Elasticsearch | Validate monitor privilege"
+        )
+        self.assertIn("_cluster/health", privilege["ansible.builtin.uri"]["url"])
+        version = next(
+            task for task in tasks
+            if task.get("name") == "Elasticsearch | Verify Elasticsearch compatibility"
+        )
+        self.assertIn("item.split('.')[0] == '9'", version["ansible.builtin.assert"]["that"])
+        self.assertIn("json.service", str(tasks))
+        self.assertIn("json.username", str(tasks))
+
+
 if __name__ == "__main__":
     unittest.main()
