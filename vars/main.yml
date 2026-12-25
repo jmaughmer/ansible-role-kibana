@@ -71,6 +71,9 @@ _kb_keystore_desired: >-
                if (kibana_reporting_encryption_key | length) > 0 else {})
      | combine({'server.ssl.keyPassphrase': _kb_ssl_key_passphrase}
                if (kibana_server_ssl_enabled | bool) and (_kb_ssl_key_passphrase | length) > 0 else {}) }}
+_kb_keystore_opposite_auth: >-
+  {{ 'elasticsearch.serviceAccountToken' if kibana_elasticsearch_auth == 'basic'
+     else 'elasticsearch.password' }}
 
 # ---------------------------------------------------------------------------
 # Hardened hosts

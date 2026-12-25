@@ -4,6 +4,8 @@ These tests never invoke Molecule or contact lab infrastructure.
 """
 
 from pathlib import Path
+import subprocess
+import sys
 import unittest
 
 import yaml
@@ -218,6 +220,37 @@ class Kb10CheckModeTests(unittest.TestCase):
         main = load_yaml("tasks/main.yml")
         early = next(task for task in main if task.get("name") == "Validate Elasticsearch before mutations")
         self.assertIn("ansible_check_mode", str(early["when"]))
+
+
+class Kb11KeystoreReconciliationTests(unittest.TestCase):
+    def test_auth_cleanup_drift_and_safe_state_parsing(self):
+        tasks = load_yaml("tasks/keystore.yml")
+        parser = next(
+            task for task in tasks
+            if task.get("name") == "Keystore | Validate recorded state JSON"
+        )
+        script = parser["ansible.builtin.command"]["argv"][2]
+        for payload, valid in (
+            ('{"salt":"x","entries":{}}', True),
+            ('{', False),
+            ('[]', False),
+            ('', False),
+        ):
+            result = subprocess.run(
+                [sys.executable, "-c", script], input=payload, text=True,
+                capture_output=True, check=False,
+            )
+            self.assertEqual(result.returncode == 0, valid, payload)
+        remove = next(
+            task for task in tasks
+            if task.get("name") == "Keystore | Remove unmanaged entries"
+        )
+        self.assertIn("_kb_keystore_opposite_auth", remove["loop"])
+        record = next(
+            task for task in tasks
+            if task.get("name") == "Keystore | Record checksums"
+        )
+        self.assertIn("keystore_checksum", record["ansible.builtin.copy"]["content"])
 
 
 if __name__ == "__main__":
