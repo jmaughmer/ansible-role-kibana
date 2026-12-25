@@ -250,7 +250,8 @@ kibana_fapolicyd_trust: auto
 kibana_fapolicyd_trust_paths: []
 # File under /etc/fapolicyd/trust.d/ the entries are written to
 kibana_fapolicyd_trust_file: ansible-kibana
-# Rewrite the entries even when nothing changed
+# Deprecated compatibility setting. Refresh is content-based and runs on each
+# normal convergence, so same-version file drift is repaired without a flag.
 kibana_fapolicyd_force_trust: false
 
 # TLS protocols and cipher suites Kibana serves. Empty keeps Kibana's defaults

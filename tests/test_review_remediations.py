@@ -3,9 +3,12 @@
 These tests never invoke Molecule or contact lab infrastructure.
 """
 
+import importlib.util
+import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 
 import yaml
@@ -251,6 +254,50 @@ class Kb11KeystoreReconciliationTests(unittest.TestCase):
             if task.get("name") == "Keystore | Record checksums"
         )
         self.assertIn("keystore_checksum", record["ansible.builtin.copy"]["content"])
+
+
+class Kb12FapolicydAtomicTests(unittest.TestCase):
+    def test_helper_preserves_unrelated_entries_and_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            home = root / "home"
+            home.mkdir()
+            (home / "new.cjs").write_text("new module")
+            extra = root / "extra"
+            extra.mkdir()
+            (extra / "extra.so").write_text("extra library")
+            trust = root / "trust"
+            old_managed = home / "old.cjs"
+            trust.write_text(f"/usr/bin/other 1 abc\n{old_managed} 1 old\n")
+            command = [
+                sys.executable, str(ROOT / "files/fapolicyd_refresh.py"),
+                str(trust), str(home), json.dumps(["*.cjs"]), json.dumps([str(extra)]),
+            ]
+            first = subprocess.run(command, text=True, capture_output=True, check=True)
+            self.assertEqual(first.stdout.strip(), "changed")
+            content = trust.read_text()
+            self.assertIn("/usr/bin/other 1 abc", content)
+            self.assertIn(str(home / "new.cjs"), content)
+            self.assertIn(str(extra / "extra.so"), content)
+            self.assertNotIn(str(old_managed), content)
+            second = subprocess.run(command, text=True, capture_output=True, check=True)
+            self.assertEqual(second.stdout.strip(), "unchanged")
+
+    def test_atomic_write_failure_preserves_old_file(self):
+        spec = importlib.util.spec_from_file_location(
+            "fapolicyd_refresh", ROOT / "files/fapolicyd_refresh.py"
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as directory:
+            trust = Path(directory) / "trust"
+            trust.write_text("old contents")
+            def fail_replace(source, destination):
+                raise RuntimeError("injected interruption")
+            module.os.replace = fail_replace
+            with self.assertRaises(RuntimeError):
+                module.atomic_write(str(trust), "new contents")
+            self.assertEqual(trust.read_text(), "old contents")
 
 
 if __name__ == "__main__":
