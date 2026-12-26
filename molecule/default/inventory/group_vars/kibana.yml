@@ -25,8 +25,8 @@ ssl_certificates:
 # Exercises node.options
 kibana_max_old_space_size_mb: 1024
 
-# Show what was rendered if a run fails.
-kibana_no_log: false
+# Keep credential-bearing task output suppressed even if this is overridden.
+kibana_no_log: true
 # Retry less: a failure on a lab VM is not a flaky satellite link.
 kibana_task_retries: 2
 kibana_task_delay: 5

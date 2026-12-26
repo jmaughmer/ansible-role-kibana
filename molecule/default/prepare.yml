@@ -125,6 +125,7 @@
         mode: "0700"
 
     - name: Create the CA
+      no_log: true
       ansible.builtin.command:
         argv:
           - openssl
@@ -152,6 +153,7 @@
     # status at https://<inventory_hostname>:5601 on the host itself.
     # <host>.enc.key is the same key, encrypted in PKCS#8 (readable in FIPS mode).
     - name: Issue a certificate for every host
+      no_log: true
       ansible.builtin.shell:
         cmd: |
           set -euo pipefail
@@ -171,6 +173,7 @@
       loop: "{{ test_cert_hosts }}"
 
     - name: Copy the CA, certificates and keys to the controller
+      no_log: true
       ansible.builtin.fetch:
         src: "{{ test_ca_dir }}/{{ item }}"
         dest: "{{ test_pki_dir }}/"
@@ -188,6 +191,7 @@
         mode: "0755"
 
     - name: Copy the CA, and this host's certificate and key
+      no_log: true
       ansible.builtin.copy:
         src: "{{ test_pki_dir }}/{{ item.src }}"
         dest: "/etc/pki/molecule/{{ item.dest }}"
@@ -221,6 +225,7 @@
         mode: "0750"
 
     - name: Install the HTTP certificate, key and CA
+      no_log: true
       ansible.builtin.copy:
         src: "/root/molecule-pki/{{ item.src }}"
         dest: "{{ test_es_conf }}/molecule-certs/{{ item.dest }}"
@@ -270,6 +275,7 @@
     # "SERVICE_TOKEN elastic/kibana/molecule = <value>" and kept with the
     # test certificates.
     - name: Create the keystore, the superuser and the Kibana service token
+      no_log: true
       ansible.builtin.shell:
         cmd: |
           set -euo pipefail
@@ -288,12 +294,14 @@
         ADMIN_PASSWORD: "{{ test_admin_password }}"
 
     - name: Copy the service token to the controller
+      no_log: true
       ansible.builtin.fetch:
         src: /root/molecule-pki/service_token
         dest: "{{ test_pki_dir }}/"
         flat: true
 
     - name: Let Elasticsearch read the keystore and the file realm
+      no_log: true
       ansible.builtin.file:
         path: "{{ test_es_conf }}/{{ item }}"
         owner: root
@@ -308,6 +316,7 @@
         enabled: true
 
     - name: Wait for the cluster
+      no_log: true
       ansible.builtin.uri:
         url: https://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=30s
         url_username: "{{ test_admin_user }}"

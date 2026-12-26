@@ -39,7 +39,7 @@
     and (_kb_ready.json.status.overall.level | default('')) == 'available'
   retries: "{{ _kb_wait_retries | default(kibana_ready_retries) }}"
   delay: "{{ kibana_ready_delay }}"
-  no_log: "{{ kibana_no_log }}"
+  no_log: true
   # Recovery includes must opt in on this task itself: an include-level
   # ignore_errors is not propagated to tasks in the included file.
   ignore_errors: "{{ _kb_wait_recovery | default(false) | bool }}"

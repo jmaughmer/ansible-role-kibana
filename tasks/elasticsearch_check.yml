@@ -26,7 +26,7 @@
   ignore_errors: true
   # read-only, so it also runs in check mode
   check_mode: false
-  no_log: "{{ kibana_no_log }}"
+  no_log: true
 
 - name: Elasticsearch | Validate credential identity
   ansible.builtin.uri:
@@ -47,7 +47,7 @@
   failed_when: false
   ignore_errors: true
   check_mode: false
-  no_log: "{{ kibana_no_log }}"
+  no_log: true
 
 - name: Elasticsearch | Validate monitor privilege
   ansible.builtin.uri:
@@ -68,7 +68,7 @@
   failed_when: false
   ignore_errors: true
   check_mode: false
-  no_log: "{{ kibana_no_log }}"
+  no_log: true
 
 - name: Elasticsearch | Summarise probe results
   ansible.builtin.set_fact:

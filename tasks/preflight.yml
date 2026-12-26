@@ -185,7 +185,7 @@
       or basic (with kibana_elasticsearch_password; the elastic superuser is not allowed).
       kibana_elasticsearch_manage_password needs basic auth and kibana_elasticsearch_admin_password.
     quiet: true
-  no_log: "{{ kibana_no_log }}"
+  no_log: true
 
 - name: Preflight | Verify encryption keys
   ansible.builtin.assert:
@@ -198,7 +198,7 @@
       like kibana_reporting_encryption_key, must be at least 32 characters. Generate with `openssl rand -hex 32`
       and store them in vault.
     quiet: true
-  no_log: "{{ kibana_no_log }}"
+  no_log: true
 
 # Fingerprints (SHA-256) are compared instead of the keys themselves; role
 # defaults are not visible through hostvars and keys must not become facts.
@@ -208,7 +208,7 @@
       security: "{{ kibana_security_encryption_key | string | hash('sha256') }}"
       encrypted_saved_objects: "{{ kibana_encrypted_saved_objects_encryption_key | string | hash('sha256') }}"
       reporting: "{{ kibana_reporting_encryption_key | string | hash('sha256') }}"
-  no_log: "{{ kibana_no_log }}"
+  no_log: true
 
 - name: Preflight | Verify encryption keys are identical on every instance
   ansible.builtin.assert:
@@ -272,7 +272,7 @@
       openssl pkcs8 -topk8 -in old.key -out new.key
     quiet: true
   when: ansible_facts['fips'] | default(false) | bool
-  no_log: "{{ kibana_no_log }}"
+  no_log: true
 
 - name: Preflight | Verify TLS material
   ansible.builtin.assert:
@@ -294,4 +294,4 @@
       HTTPS readiness also needs a status CA; set kibana_status_validate_certs:false only for an
       explicit migration when the status endpoint uses a different trust chain.
     quiet: true
-  no_log: "{{ kibana_no_log }}"
+  no_log: true

@@ -78,11 +78,13 @@
         label: "{{ item.path }}"
 
     - name: Read kibana.yml
+      no_log: true
       ansible.builtin.slurp:
         src: /etc/kibana/kibana.yml
       register: test_kibana_yml
 
     - name: Check kibana.yml
+      no_log: true
       vars:
         test_raw: "{{ test_kibana_yml.content | b64decode }}"
         test_settings: "{{ test_raw | from_yaml }}"
@@ -102,6 +104,7 @@
         fail_msg: "Unexpected kibana.yml on {{ inventory_hostname }}:\n{{ test_raw }}"
 
     - name: List the keystore entries
+      no_log: true
       ansible.builtin.command: /usr/share/kibana/bin/kibana-keystore list
       environment:
         KBN_PATH_CONF: /etc/kibana
@@ -139,6 +142,7 @@
     # Through the server certificate (checked against the test CA), as a user
     # would; the status shows Kibana's own connection to Elasticsearch.
     - name: Wait for Kibana to report itself available
+      no_log: true
       ansible.builtin.uri:
         url: "https://{{ inventory_hostname }}:5601/api/status"
         url_username: "{{ test_admin_user }}"
@@ -161,6 +165,7 @@
           - test_status.json.status.core.savedObjects.level == 'available'
 
     - name: Check kibana_system can authenticate to Elasticsearch
+      no_log: true
       ansible.builtin.uri:
         url: "https://{{ test_es_address }}:9200/_security/_authenticate"
         url_username: kibana_system
@@ -178,6 +183,7 @@
   gather_facts: false
   tasks:
     - name: Log in on the first instance
+      no_log: true
       ansible.builtin.uri:
         url: https://localhost:5601/internal/security/login
         method: POST
@@ -198,6 +204,7 @@
       run_once: true
 
     - name: Use the session on each instance
+      no_log: true
       ansible.builtin.uri:
         url: https://localhost:5601/internal/security/me
         headers:
