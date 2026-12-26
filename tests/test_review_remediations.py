@@ -362,19 +362,23 @@ class Kb14ElasticsearchCompatibilityTests(unittest.TestCase):
             task for task in tasks
             if task.get("name") == "Elasticsearch | Validate credential identity"
         )
-        self.assertIn("_security/_authenticate", identity["ansible.builtin.uri"]["url"])
+        self.assertIn(
+            "_security/_authenticate", identity["ansible.builtin.command"]["stdin"]
+        )
         privilege = next(
             task for task in tasks
             if task.get("name") == "Elasticsearch | Validate monitor privilege"
         )
-        self.assertIn("_cluster/health", privilege["ansible.builtin.uri"]["url"])
+        self.assertIn(
+            "_cluster/health", privilege["ansible.builtin.command"]["stdin"]
+        )
         version = next(
             task for task in tasks
             if task.get("name") == "Elasticsearch | Verify Elasticsearch compatibility"
         )
         self.assertIn("item.split('.')[0] == '9'", version["ansible.builtin.assert"]["that"])
-        self.assertIn("json.service", str(tasks))
-        self.assertIn("json.username", str(tasks))
+        self.assertIn("identity_ok", str(tasks))
+        self.assertNotIn("map(attribute='msg')", str(tasks))
 
 
 class Kb15DnfRepositoryPolicyTests(unittest.TestCase):

@@ -4,23 +4,39 @@
 # credentials and is not older than Kibana. Runs before anything is written.
 
 - name: Elasticsearch | Probe every Elasticsearch host with Kibana's credentials
-  ansible.builtin.uri:
-    url: "{{ item }}/"
-    headers: "{{ _kb_es_auth_headers }}"
-    url_username: "{{ kibana_elasticsearch_username if kibana_elasticsearch_auth == 'basic' else omit }}"
-    url_password: "{{ kibana_elasticsearch_password if kibana_elasticsearch_auth == 'basic' else omit }}"
-    force_basic_auth: "{{ kibana_elasticsearch_auth == 'basic' }}"
-    ca_path: "{{ _kb_es_ca_file_fact | default(_kb_es_ca_file) }}"
-    validate_certs: true
-    timeout: "{{ kibana_api_timeout }}"
-    status_code: [200]
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_python_interpreter | default('/usr/bin/python3') }}"
+      - "-c"
+      - "{{ lookup('file', _kb_elasticsearch_probe_script) }}"
+    stdin: >-
+      {{ {
+        'index': _kb_es_probe_index,
+        'url': item ~ '/',
+        'headers': _kb_es_auth_headers,
+        'username': kibana_elasticsearch_username,
+        'password': kibana_elasticsearch_password,
+        'force_basic_auth': kibana_elasticsearch_auth == 'basic',
+        'auth': kibana_elasticsearch_auth,
+        'expected_username': kibana_elasticsearch_username,
+        'ca_file': _kb_es_ca_file_fact | default(_kb_es_ca_file),
+        'validate_certs': true,
+        'timeout': kibana_api_timeout
+      } | to_json }}
+    stdin_add_newline: true
   loop: "{{ kibana_elasticsearch_hosts }}"
+  loop_control:
+    index_var: _kb_es_probe_index
   register: _kb_es_probe
-  # retry only while the host could not be reached at all; a rejection is final
-  until: (_kb_es_probe.status | default(-1)) in [200, 401, 403]
+  # Retry only while the host could not be reached at all; a rejection is final.
+  # The helper emits safe metadata, so retry callbacks cannot expose responses.
+  until: >-
+    ((_kb_es_probe.stdout | default('{}') | from_json).status | default(-1))
+    in [200, 401, 403]
   retries: "{{ kibana_task_retries }}"
   delay: "{{ kibana_task_delay }}"
   failed_when: false
+  changed_when: false
   # Preserve partial-outage results after connection retries are exhausted;
   # 401/403 remain terminal and are rejected by the explicit assertion.
   ignore_errors: true
@@ -29,89 +45,129 @@
   no_log: true
 
 - name: Elasticsearch | Validate credential identity
-  ansible.builtin.uri:
-    url: "{{ item }}/_security/_authenticate"
-    headers: "{{ _kb_es_auth_headers }}"
-    url_username: "{{ kibana_elasticsearch_username if kibana_elasticsearch_auth == 'basic' else omit }}"
-    url_password: "{{ kibana_elasticsearch_password if kibana_elasticsearch_auth == 'basic' else omit }}"
-    force_basic_auth: "{{ kibana_elasticsearch_auth == 'basic' }}"
-    ca_path: "{{ _kb_es_ca_file_fact | default(_kb_es_ca_file) }}"
-    validate_certs: true
-    timeout: "{{ kibana_api_timeout }}"
-    status_code: [200]
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_python_interpreter | default('/usr/bin/python3') }}"
+      - "-c"
+      - "{{ lookup('file', _kb_elasticsearch_probe_script) }}"
+    stdin: >-
+      {{ {
+        'index': _kb_es_identity_index,
+        'url': item ~ '/_security/_authenticate',
+        'headers': _kb_es_auth_headers,
+        'username': kibana_elasticsearch_username,
+        'password': kibana_elasticsearch_password,
+        'force_basic_auth': kibana_elasticsearch_auth == 'basic',
+        'auth': kibana_elasticsearch_auth,
+        'expected_username': kibana_elasticsearch_username,
+        'ca_file': _kb_es_ca_file_fact | default(_kb_es_ca_file),
+        'validate_certs': true,
+        'timeout': kibana_api_timeout
+      } | to_json }}
+    stdin_add_newline: true
   loop: "{{ kibana_elasticsearch_hosts }}"
+  loop_control:
+    index_var: _kb_es_identity_index
   register: _kb_es_identity_probe
-  until: (_kb_es_identity_probe.status | default(-1)) in [200, 401, 403]
+  until: >-
+    ((_kb_es_identity_probe.stdout | default('{}') | from_json).status | default(-1))
+    in [200, 401, 403]
   retries: "{{ kibana_task_retries }}"
   delay: "{{ kibana_task_delay }}"
   failed_when: false
+  changed_when: false
   ignore_errors: true
   check_mode: false
   no_log: true
 
 - name: Elasticsearch | Validate monitor privilege
-  ansible.builtin.uri:
-    url: "{{ item }}/_cluster/health"
-    headers: "{{ _kb_es_auth_headers }}"
-    url_username: "{{ kibana_elasticsearch_username if kibana_elasticsearch_auth == 'basic' else omit }}"
-    url_password: "{{ kibana_elasticsearch_password if kibana_elasticsearch_auth == 'basic' else omit }}"
-    force_basic_auth: "{{ kibana_elasticsearch_auth == 'basic' }}"
-    ca_path: "{{ _kb_es_ca_file_fact | default(_kb_es_ca_file) }}"
-    validate_certs: true
-    timeout: "{{ kibana_api_timeout }}"
-    status_code: [200]
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_python_interpreter | default('/usr/bin/python3') }}"
+      - "-c"
+      - "{{ lookup('file', _kb_elasticsearch_probe_script) }}"
+    stdin: >-
+      {{ {
+        'index': _kb_es_privilege_index,
+        'url': item ~ '/_cluster/health',
+        'headers': _kb_es_auth_headers,
+        'username': kibana_elasticsearch_username,
+        'password': kibana_elasticsearch_password,
+        'force_basic_auth': kibana_elasticsearch_auth == 'basic',
+        'auth': kibana_elasticsearch_auth,
+        'expected_username': kibana_elasticsearch_username,
+        'ca_file': _kb_es_ca_file_fact | default(_kb_es_ca_file),
+        'validate_certs': true,
+        'timeout': kibana_api_timeout
+      } | to_json }}
+    stdin_add_newline: true
   loop: "{{ kibana_elasticsearch_hosts }}"
+  loop_control:
+    index_var: _kb_es_privilege_index
   register: _kb_es_privilege_probe
-  until: (_kb_es_privilege_probe.status | default(-1)) in [200, 401, 403]
+  until: >-
+    ((_kb_es_privilege_probe.stdout | default('{}') | from_json).status | default(-1))
+    in [200, 401, 403]
   retries: "{{ kibana_task_retries }}"
   delay: "{{ kibana_task_delay }}"
   failed_when: false
+  changed_when: false
   ignore_errors: true
   check_mode: false
+  no_log: true
+
+- name: Elasticsearch | Normalize safe probe metadata
+  ansible.builtin.set_fact:
+    # Keep only the helper's safe metadata.  In particular, never copy the
+    # registered invocation, response body, headers, or raw msg into a fact.
+    _kb_es_probe_safe: >-
+      {{ _kb_es_probe.results | map(attribute='stdout') | map('from_json') | list }}
+    _kb_es_identity_probe_safe: >-
+      {{ _kb_es_identity_probe.results | map(attribute='stdout') | map('from_json') | list }}
+    _kb_es_privilege_probe_safe: >-
+      {{ _kb_es_privilege_probe.results | map(attribute='stdout') | map('from_json') | list }}
   no_log: true
 
 - name: Elasticsearch | Summarise probe results
   ansible.builtin.set_fact:
     _kb_es_ok_versions: >-
-      {{ _kb_es_probe.results | selectattr('status', 'equalto', 200)
-         | map(attribute='json') | map(attribute='version') | map(attribute='number') | unique | list }}
+      {{ _kb_es_probe_safe | selectattr('status', 'equalto', 200)
+         | map(attribute='version') | reject('equalto', '') | unique | list }}
     _kb_es_rejected: >-
-      {{ _kb_es_probe.results | selectattr('status', 'equalto', 403) | map(attribute='item') | list
+      {{ _kb_es_probe_safe | selectattr('status', 'equalto', 403) | map(attribute='index') | list
          if (_kb_es_allow_password_reset | default(false) | bool)
-         else (_kb_es_probe.results | selectattr('status', 'in', [401, 403]) | map(attribute='item') | list) }}
+         else (_kb_es_probe_safe | selectattr('status', 'in', [401, 403]) | map(attribute='index') | list) }}
     _kb_es_password_reset_needed: >-
-      {{ _kb_es_probe.results | selectattr('status', 'equalto', 401) | map(attribute='item') | list
+      {{ _kb_es_probe_safe | selectattr('status', 'equalto', 401) | map(attribute='index') | list
          if (_kb_es_allow_password_reset | default(false) | bool) else [] }}
     _kb_es_identity_bad: >-
-      {{ _kb_es_identity_probe.results | selectattr('status', 'equalto', 200)
-         | rejectattr('json.username', 'equalto', kibana_elasticsearch_username) | map(attribute='item') | list
-         if kibana_elasticsearch_auth == 'basic' else
-         (_kb_es_identity_probe.results | selectattr('status', 'equalto', 200)
-          | rejectattr('json.service', 'equalto', 'elastic/kibana') | map(attribute='item') | list) }}
+      {{ _kb_es_identity_probe_safe | selectattr('status', 'equalto', 200)
+         | rejectattr('identity_ok', 'equalto', true) | map(attribute='index') | list }}
     _kb_es_identity_ok: >-
-      {{ _kb_es_identity_probe.results | selectattr('status', 'equalto', 200)
-         | selectattr('json.username', 'equalto', kibana_elasticsearch_username) | map(attribute='item') | list
-         if kibana_elasticsearch_auth == 'basic' else
-         (_kb_es_identity_probe.results | selectattr('status', 'equalto', 200)
-          | selectattr('json.service', 'equalto', 'elastic/kibana') | map(attribute='item') | list) }}
+      {{ _kb_es_identity_probe_safe | selectattr('status', 'equalto', 200)
+         | selectattr('identity_ok', 'equalto', true) | map(attribute='index') | list }}
     _kb_es_identity_rejected: >-
-      {{ _kb_es_identity_probe.results | selectattr('status', 'equalto', 403) | map(attribute='item') | list
+      {{ _kb_es_identity_probe_safe | selectattr('status', 'equalto', 403) | map(attribute='index') | list
          if (_kb_es_allow_password_reset | default(false) | bool)
-         else (_kb_es_identity_probe.results | selectattr('status', 'in', [401, 403]) | map(attribute='item') | list) }}
+         else (_kb_es_identity_probe_safe | selectattr('status', 'in', [401, 403]) | map(attribute='index') | list) }}
     _kb_es_privilege_rejected: >-
-      {{ _kb_es_privilege_probe.results | selectattr('status', 'equalto', 403) | map(attribute='item') | list
+      {{ _kb_es_privilege_probe_safe | selectattr('status', 'equalto', 403) | map(attribute='index') | list
          if (_kb_es_allow_password_reset | default(false) | bool)
-         else (_kb_es_privilege_probe.results | selectattr('status', 'in', [401, 403]) | map(attribute='item') | list) }}
+         else (_kb_es_privilege_probe_safe | selectattr('status', 'in', [401, 403]) | map(attribute='index') | list) }}
     _kb_es_privilege_ok: >-
-      {{ _kb_es_privilege_probe.results | selectattr('status', 'equalto', 200) | map(attribute='item') | list }}
+      {{ _kb_es_privilege_probe_safe | selectattr('status', 'equalto', 200) | map(attribute='index') | list }}
     _kb_es_unreachable: >-
-      {{ _kb_es_probe.results | rejectattr('status', 'in', [200, 401, 403])
-         | map(attribute='item') | zip(_kb_es_probe.results | rejectattr('status', 'in', [200, 401, 403])
-                                        | map(attribute='msg') | list) | map('join', ' - ') | list }}
+      {{ _kb_es_probe_safe | rejectattr('status', 'in', [200, 401, 403])
+         | map(attribute='index') | list }}
+  # Probe results can contain response bodies, headers, and reason phrases.
+  no_log: true
 
 - name: Elasticsearch | Warn about unreachable Elasticsearch hosts
   ansible.builtin.debug:
-    msg: "Kibana on {{ inventory_hostname }} cannot reach: {{ _kb_es_unreachable }}"
+    msg: >-
+      Kibana on {{ inventory_hostname }} cannot reach
+      {{ _kb_es_unreachable | length }} Elasticsearch host(s);
+      probe response details were withheld.
   when: _kb_es_unreachable | length > 0
 
 - name: Elasticsearch | Verify connectivity and credentials
@@ -130,10 +186,9 @@
         or ((_kb_es_allow_password_reset | default(false) | bool)
             and (_kb_es_password_reset_needed | length > 0))
     fail_msg: >-
-      {% if _kb_es_rejected | length > 0 %}Elasticsearch rejected Kibana's {{ kibana_elasticsearch_auth }}
-      credentials (or they lack the monitor privilege) on {{ _kb_es_rejected }}.
-      {% else %}No Elasticsearch host is reachable from {{ inventory_hostname }} with the configured CA:
-      {{ _kb_es_unreachable }}.{% endif %}
+      Elasticsearch validation failed on {{ inventory_hostname }}.
+      Check connectivity, credentials, CA trust, and monitor privileges;
+      probe response details were withheld.
     quiet: true
 
 - name: Elasticsearch | Verify Elasticsearch compatibility

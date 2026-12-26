@@ -22,6 +22,7 @@ _kb_apt_source_desired: |
 # Environment file the packaged unit reads
 _kb_sysconfig_file: "{{ '/etc/default/kibana' if ansible_facts['os_family'] == 'Debian' else '/etc/sysconfig/kibana' }}"
 _kb_readiness_probe_script: "{{ role_path }}/files/kibana_readiness_probe.py"
+_kb_elasticsearch_probe_script: "{{ role_path }}/files/elasticsearch_probe.py"
 _kb_keystore_path: "{{ kibana_conf_dir }}/kibana.keystore"
 _kb_keystore_state_file: "{{ kibana_conf_dir }}/.ansible-keystore-state.json"
 _kb_upgrade_quarantine_file: "{{ kibana_path_data }}/.ansible-upgrade-quarantine"

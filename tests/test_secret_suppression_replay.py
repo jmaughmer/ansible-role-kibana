@@ -104,8 +104,8 @@ class ElasticsearchHandler(BaseHTTPRequestHandler):
             "authorization": self.headers.get("Authorization"),
         })
         if self.server.fail:
-            status = 401
-            payload = {"error": ES_SECRET}
+            status = self.server.status or 401
+            payload = {"error": self.server.error}
         elif self.path == "/":
             status = 200
             payload = {"version": {"number": "9.1.0"}}
@@ -119,7 +119,7 @@ class ElasticsearchHandler(BaseHTTPRequestHandler):
             status = 404
             payload = {"error": "not found"}
         body = json.dumps(payload).encode("utf-8")
-        self.send_response(status)
+        self.send_response(status, message=self.server.reason)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -131,9 +131,12 @@ class ElasticsearchHandler(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def loopback_elasticsearch(fail=False):
+def loopback_elasticsearch(fail=False, status=None, reason=None, error=None):
     server = ThreadingHTTPServer(("127.0.0.1", 0), ElasticsearchHandler)
     server.fail = fail
+    server.status = status
+    server.reason = reason
+    server.error = ES_SECRET if error is None else error
     server.requests = []
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -165,6 +168,9 @@ def elasticsearch_play(url, no_log):
         "_kb_es_ca_file_fact": ssl.get_default_verify_paths().cafile,
         "_kb_es_ca_file": ssl.get_default_verify_paths().cafile,
         "_kb_es_allow_password_reset": False,
+        "_kb_elasticsearch_probe_script": str(
+            ROOT / "files/elasticsearch_probe.py"
+        ),
     }
     # None means omit the variable, exercising the role default rather than an
     # explicit true value.
@@ -324,6 +330,38 @@ class Kb18SecretSuppressionReplayTests(unittest.TestCase):
             with loopback_elasticsearch(fail=True) as (url, _requests):
                 result = run_playbook(directory, elasticsearch_play(url, False))
                 self.assert_suppressed(result, expected_rc=None)
+
+    def test_verbose_false_http_500_response_reason_is_suppressed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with loopback_elasticsearch(
+                fail=True, status=500, reason=ES_SECRET, error=ES_SECRET
+            ) as (url, _requests):
+                result = run_playbook(directory, elasticsearch_play(url, False))
+                self.assert_suppressed(result, expected_rc=None)
+                output = result.stdout + result.stderr
+                self.assertIn("Verify connectivity and credentials", output)
+                self.assertIn("probe response details were withheld", output)
+
+    def test_default_http_500_response_reason_is_suppressed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with loopback_elasticsearch(
+                fail=True, status=500, reason=ES_SECRET, error=ES_SECRET
+            ) as (url, _requests):
+                result = run_playbook(directory, elasticsearch_play(url, None))
+                self.assert_suppressed(result, expected_rc=None)
+
+    def test_sanitized_http_500_error_control_preserves_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with loopback_elasticsearch(
+                fail=True, status=500, reason="sanitized failure",
+                error="sanitized failure",
+            ) as (url, _requests):
+                result = run_playbook(directory, elasticsearch_play(url, False))
+                self.assert_suppressed(result, expected_rc=None)
+                self.assertIn(
+                    "probe response details were withheld",
+                    result.stdout + result.stderr,
+                )
 
     def test_molecule_and_role_default_keep_no_log_true(self):
         molecule = yaml.safe_load(
