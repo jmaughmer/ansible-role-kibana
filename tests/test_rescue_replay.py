@@ -23,6 +23,9 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 ORIGINAL_ERROR = "injected original Kibana failure"
 FOLLOWING_EVENT = "following task executed"
+BATCH_CAPTURE = (
+    "Original rolling restart batch task failed; recovery was attempted and error details were withheld."
+)
 
 MOCK_MODULE = '''#!/usr/bin/python3
 from ansible.module_utils.basic import AnsibleModule
@@ -36,13 +39,17 @@ def main():
             "log": {"type": "str", "required": True},
             "fail": {"type": "bool", "default": False},
             "msg": {"type": "str", "default": "mock failure"},
+            "details": {"type": "raw", "default": None},
         },
         supports_check_mode=True,
     )
     with open(module.params["log"], "a", encoding="utf-8") as stream:
         stream.write(json.dumps({"event": module.params["event"]}) + "\\n")
     if module.params["fail"]:
-        module.fail_json(msg=module.params["msg"], changed=False)
+        failure = {"msg": module.params["msg"], "changed": False}
+        if module.params["details"] is not None:
+            failure["details"] = module.params["details"]
+        module.fail_json(**failure)
     module.exit_json(changed=False, event=module.params["event"])
 
 
@@ -72,7 +79,7 @@ def _replay_task(task, log):
     return replayed
 
 
-def replay_rescue(relative_path, block_index):
+def replay_rescue(relative_path, block_index, original_no_log=False):
     """Replay one role block with an injected failure and a following sentinel."""
     role_tasks = yaml.safe_load((ROOT / relative_path).read_text())
     rescue = role_tasks[block_index]["rescue"]
@@ -113,8 +120,13 @@ def replay_rescue(relative_path, block_index):
                         "event": "original failure injected",
                         "log": str(log),
                         "fail": True,
-                        "msg": ORIGINAL_ERROR,
+                        "msg": (
+                            "original failure details withheld"
+                            if original_no_log else ORIGINAL_ERROR
+                        ),
+                        "details": ORIGINAL_ERROR if original_no_log else None,
                     },
+                    "no_log": original_no_log,
                 }],
                 "rescue": [_replay_task(task, log) for task in rescue],
             },
@@ -175,15 +187,19 @@ class Kb02MockedRescueReplayTests(unittest.TestCase):
 
 class Kb03MockedRescueReplayTests(unittest.TestCase):
     def test_recovery_uri_failure_does_not_mask_original_batch_error(self):
-        result, events = replay_rescue("tasks/restart_batch.yml", 0)
+        result, events = replay_rescue(
+            "tasks/restart_batch.yml", 0, original_no_log=True
+        )
         output = result.stdout + result.stderr
         self.assertNotEqual(result.returncode, 0, output)
         self.assertIn("Ready | Wait for Kibana on localhost", output)
-        self.assertRegex(output, r"(?i)connection refused|failed to connect")
+        self.assertIn("censored", output.lower())
         self.assertIn("Rolling restart | Propagate original failure", output)
-        self.assertIn(ORIGINAL_ERROR, output)
+        self.assertIn(BATCH_CAPTURE, output)
+        self.assertNotIn(ORIGINAL_ERROR, output)
         final_failure = output[output.rfind("fatal:"):]
-        self.assertIn(ORIGINAL_ERROR, final_failure)
+        self.assertIn(BATCH_CAPTURE, final_failure)
+        self.assertNotIn(ORIGINAL_ERROR, final_failure)
         self.assertNotIn("Connection refused", final_failure)
         self.assertIn(
             "Rolling restart | Start every instance in the failed batch", events

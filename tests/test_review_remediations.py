@@ -109,9 +109,12 @@ class Kb03RollingRestartRecoveryTests(unittest.TestCase):
         )
         capture_task = rescue[0]
         capture = capture_task["ansible.builtin.set_fact"]
-        self.assertIn("ansible_failed_result.msg", capture["_kb_batch_original_failure"])
-        self.assertNotIn("{{ ansible_failed_result }}", capture["_kb_batch_original_failure"])
-        self.assertIn("regex_replace", capture["_kb_batch_original_failure"])
+        self.assertNotIn("ansible_failed_result", capture["_kb_batch_original_failure"])
+        self.assertNotIn("regex_replace", capture["_kb_batch_original_failure"])
+        self.assertEqual(
+            capture["_kb_batch_original_failure"],
+            "Original rolling restart batch task failed; recovery was attempted and error details were withheld.",
+        )
         self.assertIs(capture_task.get("no_log"), True)
         self.assertIn("ansible.builtin.fail", rescue[-1])
         self.assertIs(rescue[-1].get("no_log"), True)

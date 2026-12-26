@@ -29,6 +29,9 @@ FOLLOWING_EVENT = "following task executed"
 UPGRADE_CAPTURE = (
     "Original upgrade task failed; recovery was attempted and error details were withheld."
 )
+BATCH_CAPTURE = (
+    "Original rolling restart batch task failed; recovery was attempted and error details were withheld."
+)
 
 MOCK_MODULE = '''#!/usr/bin/python3
 from ansible.module_utils.basic import AnsibleModule
@@ -285,6 +288,8 @@ class RescueSecretAssertions:
         self.assertIsInstance(captured, str, captured)
         if recovery_event.startswith("Upgrade |"):
             self.assertEqual(captured, UPGRADE_CAPTURE, captured)
+        elif recovery_event.startswith("Rolling restart |"):
+            self.assertEqual(captured, BATCH_CAPTURE, captured)
         else:
             self.assertIn("500", captured, captured)
         self.assertNotIn(CANARY, captured)
@@ -380,7 +385,7 @@ class Kb03RescueSecretReplayTests(RescueSecretAssertions, unittest.TestCase):
                 captured = next(
                     event["captured"] for event in events if "captured" in event
                 )
-                self.assertEqual(captured, "HTTP 500 sanitized failure")
+                self.assertEqual(captured, BATCH_CAPTURE)
 
 
 if __name__ == "__main__":
