@@ -7,6 +7,8 @@
     group: kibana
     mode: "0640"
   register: _kb_config_file
+  no_log: true
+  diff: false
 
 - name: Configure | Flag restart for configuration changes
   ansible.builtin.set_fact:
