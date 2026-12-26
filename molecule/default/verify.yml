@@ -101,7 +101,7 @@
           - test_settings['elasticsearch.username'] | default('') == ('kibana_system' if test_basic | bool else '')
           - "'server.maxPayload' not in test_settings"
           - test_secrets | select('in', test_raw) | list | length == 0
-        fail_msg: "Unexpected kibana.yml on {{ inventory_hostname }}:\n{{ test_raw }}"
+        fail_msg: "Unexpected kibana.yml on {{ inventory_hostname }}; file contents withheld."
 
     - name: List the keystore entries
       no_log: true
@@ -118,6 +118,7 @@
         fail_msg: "Keystore entries: {{ test_keystore.stdout_lines }}, expected {{ test_expected_keystore | sort }}"
 
     - name: Read the service settings
+      no_log: true
       ansible.builtin.slurp:
         src: "{{ item }}"
       register: test_service_files
@@ -127,11 +128,16 @@
         - "{{ test_sysconfig }}"
 
     - name: Check the heap size, file limit and environment
+      no_log: true
       ansible.builtin.assert:
         that:
           - test_service_files.results[0].content | b64decode is search('^--max-old-space-size=1024$', multiline=True)
           - test_service_files.results[1].content | b64decode is search('^LimitNOFILE=65535$', multiline=True)
           - test_service_files.results[2].content | b64decode is search('^KBN_PATH_CONF="/etc/kibana"$', multiline=True)
+        fail_msg: >-
+          Service settings verification failed on {{ inventory_hostname }} for
+          {{ test_service_files.results | map(attribute='item') | list }};
+          file contents withheld.
 
     - name: Check the server key is encrypted exactly when it has a passphrase
       ansible.builtin.command: grep -q 'BEGIN ENCRYPTED PRIVATE KEY' /etc/kibana/certs/kibana.key
