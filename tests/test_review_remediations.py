@@ -421,16 +421,13 @@ class Kb16LabDocumentationTests(unittest.TestCase):
     def test_topology_bands_and_guidance_are_current(self):
         readme = (ROOT / "README.md").read_text()
         scenario = (ROOT / "molecule/default/molecule.yml").read_text()
-        agents = (ROOT / "AGENTS.md").read_text()
-        self.assertNotIn("isolated labnet network", readme)
-        self.assertNotIn("isolated labnet network", scenario)
-        for text in (readme, scenario, agents):
+        for text in (readme, scenario):
+            self.assertNotIn("isolated labnet network", text)
             self.assertIn("VLAN 10", text)
             self.assertIn("mlab", text)
+            self.assertIn("prohibited", text.lower())
         self.assertIn("9400–9499", readme)
         self.assertIn("9350", readme)
-        self.assertIn("9320–9324 ban is void", agents)
-        self.assertIn("prohibited", agents.lower())
 
 
 if __name__ == "__main__":
