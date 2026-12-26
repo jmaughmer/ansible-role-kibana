@@ -6,6 +6,7 @@ Both are run with ``ansible-playbook -vvv``; neither Molecule nor a live service
 is involved.
 """
 
+import base64
 import copy
 from contextlib import contextmanager
 import hashlib
@@ -25,6 +26,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 ES_SECRET = "kb-super-secret-service-token"
 KS_SECRET = "kb-keystore-secret-value"
+KS_SALT = "kb18-replay-salt"
 SECRETS = (ES_SECRET, KS_SECRET)
 
 
@@ -198,10 +200,12 @@ class KeystoreFixture:
         self.cli.chmod(0o755)
         self.keystore.write_text("{}", encoding="utf-8")
         self.state.write_text(json.dumps({
-            "salt": "kb18-replay-salt",
+            "salt": KS_SALT,
             "entries": {},
             "keystore_checksum": hashlib.sha1(self.keystore.read_bytes()).hexdigest(),
         }), encoding="utf-8")
+        self.initial_state = self.state.read_bytes()
+        self.state_base64 = base64.b64encode(self.initial_state).decode("ascii")
 
         tasks = yaml.safe_load((ROOT / "tasks/keystore.yml").read_text())
         replay_tasks = []
@@ -267,7 +271,7 @@ class KeystoreFixture:
 
 
 class Kb18SecretSuppressionReplayTests(unittest.TestCase):
-    def assert_suppressed(self, result, expected_rc=0):
+    def assert_suppressed(self, result, expected_rc=0, state_fixture=None):
         output = result.stdout + result.stderr
         if expected_rc is None:
             self.assertNotEqual(result.returncode, 0, output)
@@ -275,6 +279,9 @@ class Kb18SecretSuppressionReplayTests(unittest.TestCase):
             self.assertEqual(result.returncode, expected_rc, output)
         for secret in SECRETS:
             self.assertEqual(output.count(secret), 0, output)
+        if state_fixture is not None:
+            self.assertEqual(output.count(state_fixture.state_base64), 0, output)
+            self.assertEqual(output.count(KS_SALT), 0, output)
         self.assertIn("censored", output.lower(), output)
 
     def test_verbose_false_elasticsearch_hides_authorization_header(self):
@@ -291,7 +298,7 @@ class Kb18SecretSuppressionReplayTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             fixture = KeystoreFixture(directory)
             result = fixture.run(no_log=False)
-            self.assert_suppressed(result)
+            self.assert_suppressed(result, state_fixture=fixture)
             self.assertEqual(len(fixture.add_events()), 1)
 
     def test_default_true_elasticsearch_replay_is_suppressed(self):
@@ -304,13 +311,15 @@ class Kb18SecretSuppressionReplayTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             fixture = KeystoreFixture(directory)
             result = fixture.run(no_log=None)
-            self.assert_suppressed(result)
+            self.assert_suppressed(result, state_fixture=fixture)
 
     def test_verbose_error_output_is_sanitized(self):
         with tempfile.TemporaryDirectory() as directory:
             fixture = KeystoreFixture(directory)
             result = fixture.run(no_log=False, fail_add=True)
-            self.assert_suppressed(result, expected_rc=None)
+            self.assert_suppressed(
+                result, expected_rc=None, state_fixture=fixture
+            )
         with tempfile.TemporaryDirectory() as directory:
             with loopback_elasticsearch(fail=True) as (url, _requests):
                 result = run_playbook(directory, elasticsearch_play(url, False))
@@ -323,8 +332,20 @@ class Kb18SecretSuppressionReplayTests(unittest.TestCase):
         defaults = yaml.safe_load((ROOT / "defaults/main.yml").read_text())
         self.assertIs(molecule["kibana_no_log"], True)
         self.assertIs(defaults["kibana_no_log"], True)
+        state_task_names = {
+            "Keystore | Read keystore state",
+            "Keystore | Load keystore state",
+            "Keystore | Index recorded entries",
+            "Keystore | Choose checksum salt",
+            "Keystore | Record checksums",
+        }
         for path in (ROOT / "tasks").glob("*.yml"):
             for task in walk_tasks(yaml.safe_load(path.read_text()) or []):
+                if task.get("name") in state_task_names:
+                    self.assertIs(
+                        task.get("no_log"), True,
+                        "%s: %s" % (path, task.get("name")),
+                    )
                 if "no_log" in task:
                     self.assertIs(task["no_log"], True, "%s: %s" % (path, task.get("name")))
         expected_molecule_tasks = {
@@ -338,6 +359,11 @@ class Kb18SecretSuppressionReplayTests(unittest.TestCase):
                 "Copy the service token to the controller",
                 "Let Elasticsearch read the keystore and the file realm",
                 "Wait for the cluster",
+            },
+            "side_effect.yml": {
+                "Read the keystore state",
+                "Read the keystore state again",
+                "Check the change was recorded and flagged, but nothing was restarted",
             },
             "verify.yml": {
                 "Read kibana.yml",

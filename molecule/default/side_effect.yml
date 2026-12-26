@@ -58,6 +58,7 @@
       ansible.builtin.slurp:
         src: /etc/kibana/.ansible-keystore-state.json
       register: test_state_before
+      no_log: true
 
     - name: Apply the role
       ansible.builtin.include_role:
@@ -70,8 +71,10 @@
       ansible.builtin.slurp:
         src: /etc/kibana/.ansible-keystore-state.json
       register: test_state_after
+      no_log: true
 
     - name: Check the change was recorded and flagged, but nothing was restarted
+      no_log: true
       vars:
         test_before: "{{ (test_state_before.content | b64decode | from_json).entries }}"
         test_after: "{{ (test_state_after.content | b64decode | from_json).entries }}"
