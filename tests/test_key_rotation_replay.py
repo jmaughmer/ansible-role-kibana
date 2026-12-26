@@ -281,5 +281,59 @@ class Kb04MockedRotationReplayTests(unittest.TestCase):
             self.assertTrue(fixture.sentinel.exists(), output)
 
 
+class Kb11MockedExternalDriftReplayTests(unittest.TestCase):
+    def assert_refused_before_mutation(self, fixture, result, expected_state):
+        output = result.stdout + result.stderr
+        self.assertNotEqual(result.returncode, 0, output)
+        self.assertIn(
+            "External keystore drift detected while Kibana is running",
+            output,
+            output,
+        )
+        self.assertEqual(fixture.events(), [], output)
+        self.assertEqual(fixture.add_events(), [], output)
+        self.assertEqual(fixture.state.read_bytes(), expected_state)
+        self.assertFalse(fixture.sentinel.exists(), output)
+
+    def test_missing_keystore_with_valid_state_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = KeystoreReplay(directory)
+            fixture.keystore.unlink()
+            result = fixture.run(NEW_VALUES, running=True)
+            self.assert_refused_before_mutation(
+                fixture, result, fixture.initial_state
+            )
+            self.assertFalse(fixture.keystore.exists())
+
+    def test_blank_state_with_absent_keystore_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = KeystoreReplay(directory)
+            fixture.keystore.unlink()
+            fixture.state.write_text("", encoding="utf-8")
+            before = fixture.state.read_bytes()
+            result = fixture.run(OLD_VALUES, running=True)
+            self.assert_refused_before_mutation(fixture, result, before)
+            self.assertFalse(fixture.keystore.exists())
+
+    def test_malformed_state_with_absent_keystore_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = KeystoreReplay(directory)
+            fixture.keystore.unlink()
+            fixture.state.write_text("{", encoding="utf-8")
+            before = fixture.state.read_bytes()
+            result = fixture.run(OLD_VALUES, running=True)
+            self.assert_refused_before_mutation(fixture, result, before)
+            self.assertFalse(fixture.keystore.exists())
+
+    def test_valid_existing_keystore_unchanged_is_allowed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = KeystoreReplay(directory)
+            result = fixture.run(OLD_VALUES, running=True)
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, output)
+            self.assertEqual(fixture.add_events(), [], output)
+            self.assertTrue(fixture.sentinel.exists(), output)
+
+
 if __name__ == "__main__":
     unittest.main()
