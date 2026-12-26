@@ -34,7 +34,10 @@
     # failed. Capture the original result before recovery changes the context.
     - name: Rolling restart | Capture original batch failure
       ansible.builtin.set_fact:
-        _kb_batch_original_failure: "{{ ansible_failed_result }}"
+        _kb_batch_original_failure: >-
+          {{ ansible_failed_result.msg | default('original batch task failed', true) | string
+             | regex_replace('(?is)(https?://|authorization|basic\s+[a-z0-9+/=]+|bearer\s+[a-z0-9+/=]+).*$', '<redacted>') }}
+      no_log: true
 
     - name: Rolling restart | Start every instance in the failed batch
       ansible.builtin.systemd:
@@ -63,5 +66,5 @@
     # A successful rescue does not automatically re-raise the block error.
     - name: Rolling restart | Propagate original failure
       ansible.builtin.fail:
-        msg: >-
-          {{ _kb_batch_original_failure.msg | default(_kb_batch_original_failure) }}
+        msg: "{{ _kb_batch_original_failure }}"
+      no_log: true

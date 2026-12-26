@@ -142,7 +142,11 @@ class RescueReplay:
         shutil.copyfile(ROOT / "tasks/wait_ready.yml", self.tasks_dir / "wait_ready.yml")
         role_tasks = yaml.safe_load((ROOT / relative_path).read_text())
         self.rescue = role_tasks[block_index]["rescue"]
-        self.capture_variable = "_kb_upgrade_original_failure"
+        self.capture_variable = (
+            "_kb_upgrade_original_failure"
+            if relative_path == "tasks/upgrade.yml"
+            else "_kb_batch_original_failure"
+        )
         self.recovery_events = []
         self._write_rescue_replay()
 
@@ -170,7 +174,11 @@ class RescueReplay:
                 replayed.append(copy.deepcopy(task))
             elif "ansible.builtin.include_tasks" in task:
                 # Keep the real include and the included task's own error policy.
-                replayed.append(copy.deepcopy(task))
+                included = copy.deepcopy(task)
+                included["ansible.builtin.include_tasks"] = str(
+                    ROOT / "tasks/wait_ready.yml"
+                )
+                replayed.append(included)
             elif "ansible.builtin.debug" in task:
                 replayed.append(copy.deepcopy(task))
             else:
@@ -316,6 +324,54 @@ class Kb02RescueSecretReplayTests(RescueSecretAssertions, unittest.TestCase):
                 event["captured"] for event in events if "captured" in event
             )
             self.assertEqual(captured, "HTTP 500 sanitized failure")
+
+
+class Kb03RescueSecretReplayTests(RescueSecretAssertions, unittest.TestCase):
+    def test_restart_explicit_false_suppresses_http_500_canary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with loopback_failure() as (url, requests):
+                replay = RescueReplay(directory, "tasks/restart_batch.yml", 0, no_log=False)
+                result, events = replay.run(url)
+                self.assert_safe_replay(
+                    result, events, requests,
+                    "Rolling restart | Start every instance in the failed batch",
+                )
+                # retries: 1 means two attempts for each of the original and
+                # recovery readiness probes.
+                self.assertEqual(len(requests), 4, requests)
+
+    def test_restart_default_suppresses_http_500_canary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with loopback_failure() as (url, requests):
+                replay = RescueReplay(directory, "tasks/restart_batch.yml", 0, no_log=None)
+                result, events = replay.run(url)
+                self.assert_safe_replay(
+                    result, events, requests,
+                    "Rolling restart | Start every instance in the failed batch",
+                )
+                self.assertEqual(len(requests), 4, requests)
+
+    def test_restart_sanitized_error_control(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with loopback_failure() as (url, requests):
+                replay = RescueReplay(
+                    directory, "tasks/restart_batch.yml", 0, no_log=False,
+                    original_error="HTTP 500 sanitized failure",
+                    original_details={
+                        "uri": "https://elastic:kb-password-100@127.0.0.1/api/status",
+                        "headers": {"Authorization": "Basic " + CANARY},
+                    },
+                )
+                result, events = replay.run(url)
+                self.assert_safe_replay(
+                    result, events, requests,
+                    "Rolling restart | Start every instance in the failed batch",
+                )
+                self.assertEqual(len(requests), 2, requests)
+                captured = next(
+                    event["captured"] for event in events if "captured" in event
+                )
+                self.assertEqual(captured, "HTTP 500 sanitized failure")
 
 
 if __name__ == "__main__":

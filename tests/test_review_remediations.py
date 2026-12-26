@@ -104,14 +104,17 @@ class Kb03RollingRestartRecoveryTests(unittest.TestCase):
             ready["ignore_errors"],
             "{{ _kb_wait_recovery | default(false) | bool }}",
         )
-        capture = rescue[0]["ansible.builtin.set_fact"]
-        self.assertEqual(
-            capture["_kb_batch_original_failure"], "{{ ansible_failed_result }}"
-        )
+        capture_task = rescue[0]
+        capture = capture_task["ansible.builtin.set_fact"]
+        self.assertIn("ansible_failed_result.msg", capture["_kb_batch_original_failure"])
+        self.assertNotIn("{{ ansible_failed_result }}", capture["_kb_batch_original_failure"])
+        self.assertIn("regex_replace", capture["_kb_batch_original_failure"])
+        self.assertIs(capture_task.get("no_log"), True)
         self.assertIn("ansible.builtin.fail", rescue[-1])
-        self.assertIn(
-            "_kb_batch_original_failure",
+        self.assertIs(rescue[-1].get("no_log"), True)
+        self.assertEqual(
             rescue[-1]["ansible.builtin.fail"]["msg"],
+            "{{ _kb_batch_original_failure }}",
         )
 
 
