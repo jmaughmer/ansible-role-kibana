@@ -31,6 +31,8 @@
     group: root
     mode: "0600"
   register: _kb_sysconfig
+  no_log: true
+  diff: false
 
 - name: System | Set Node.js heap size
   ansible.builtin.lineinfile:
