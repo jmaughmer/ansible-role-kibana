@@ -76,13 +76,19 @@ class RescueHandler(BaseHTTPRequestHandler):
             "path": self.path,
             "authorization": self.headers.get("Authorization"),
         })
-        body = json.dumps({
-            "error": CANARY,
-            "authorization": self.headers.get("Authorization"),
-        }).encode("utf-8")
-        self.send_response(
-            500, message=CANARY if self.server.reason_canary else None
-        )
+        if self.server.ready:
+            body = json.dumps({
+                "status": {"overall": {"level": "available"}}
+            }).encode("utf-8")
+            self.send_response(200)
+        else:
+            body = json.dumps({
+                "error": CANARY,
+                "authorization": self.headers.get("Authorization"),
+            }).encode("utf-8")
+            self.send_response(
+                500, message=CANARY if self.server.reason_canary else None
+            )
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -93,10 +99,11 @@ class RescueHandler(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def loopback_failure(reason_canary=False):
+def loopback_failure(reason_canary=False, ready=False):
     server = ThreadingHTTPServer(("127.0.0.1", 0), RescueHandler)
     server.requests = []
     server.reason_canary = reason_canary
+    server.ready = ready
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -206,6 +213,9 @@ class RescueReplay:
             "kibana_ready_retries": 1,
             "kibana_ready_delay": 0,
             "kibana_log_file": str(self.root / "kibana.log"),
+            "_kb_readiness_probe_script": str(
+                ROOT / "files/kibana_readiness_probe.py"
+            ),
         }
         if self.no_log is not None:
             variables["kibana_no_log"] = self.no_log
@@ -301,7 +311,7 @@ class RescueSecretAssertions:
 class Kb02RescueSecretReplayTests(RescueSecretAssertions, unittest.TestCase):
     def test_upgrade_explicit_false_suppresses_http_500_canary(self):
         with tempfile.TemporaryDirectory() as directory:
-            with loopback_failure() as (url, requests):
+            with loopback_failure(reason_canary=True) as (url, requests):
                 replay = RescueReplay(directory, "tasks/upgrade.yml", 2, no_log=False)
                 result, events = replay.run(url)
                 self.assert_safe_replay(
@@ -311,7 +321,7 @@ class Kb02RescueSecretReplayTests(RescueSecretAssertions, unittest.TestCase):
 
     def test_upgrade_default_suppresses_http_500_canary(self):
         with tempfile.TemporaryDirectory() as directory:
-            with loopback_failure() as (url, requests):
+            with loopback_failure(reason_canary=True) as (url, requests):
                 replay = RescueReplay(directory, "tasks/upgrade.yml", 2, no_log=None)
                 result, events = replay.run(url)
                 self.assert_safe_replay(
@@ -343,7 +353,7 @@ class Kb02RescueSecretReplayTests(RescueSecretAssertions, unittest.TestCase):
 class Kb03RescueSecretReplayTests(RescueSecretAssertions, unittest.TestCase):
     def test_restart_explicit_false_suppresses_http_500_canary(self):
         with tempfile.TemporaryDirectory() as directory:
-            with loopback_failure() as (url, requests):
+            with loopback_failure(reason_canary=True) as (url, requests):
                 replay = RescueReplay(directory, "tasks/restart_batch.yml", 0, no_log=False)
                 result, events = replay.run(url)
                 self.assert_safe_replay(
@@ -356,7 +366,7 @@ class Kb03RescueSecretReplayTests(RescueSecretAssertions, unittest.TestCase):
 
     def test_restart_default_suppresses_http_500_canary(self):
         with tempfile.TemporaryDirectory() as directory:
-            with loopback_failure() as (url, requests):
+            with loopback_failure(reason_canary=True) as (url, requests):
                 replay = RescueReplay(directory, "tasks/restart_batch.yml", 0, no_log=None)
                 result, events = replay.run(url)
                 self.assert_safe_replay(
@@ -367,7 +377,7 @@ class Kb03RescueSecretReplayTests(RescueSecretAssertions, unittest.TestCase):
 
     def test_restart_sanitized_error_control(self):
         with tempfile.TemporaryDirectory() as directory:
-            with loopback_failure() as (url, requests):
+            with loopback_failure(reason_canary=True) as (url, requests):
                 replay = RescueReplay(
                     directory, "tasks/restart_batch.yml", 0, no_log=False,
                     original_error="HTTP 500 sanitized failure",
@@ -386,6 +396,62 @@ class Kb03RescueSecretReplayTests(RescueSecretAssertions, unittest.TestCase):
                     event["captured"] for event in events if "captured" in event
                 )
                 self.assertEqual(captured, BATCH_CAPTURE)
+
+
+class Kb18ReadinessProbeReplayTests(unittest.TestCase):
+    def test_successful_probe_suppresses_credentials_with_false_and_default(self):
+        for no_log in (False, None):
+            with self.subTest(no_log=no_log):
+                with tempfile.TemporaryDirectory() as directory:
+                    with loopback_failure(ready=True) as (url, requests):
+                        variables = {
+                            "_kb_wait_host": "localhost",
+                            "_kb_readiness_probe_script": str(
+                                ROOT / "files/kibana_readiness_probe.py"
+                            ),
+                            "kibana_api_timeout": 2,
+                            "kibana_ready_retries": 1,
+                            "kibana_ready_delay": 0,
+                        }
+                        if no_log is not None:
+                            variables["kibana_no_log"] = no_log
+                        play = {
+                            "name": "KB-18 successful readiness replay",
+                            "hosts": "localhost",
+                            "connection": "local",
+                            "gather_facts": False,
+                            "vars": variables,
+                            "tasks": [
+                                {
+                                    "name": "Configure loopback credentials",
+                                    "ansible.builtin.set_fact": {
+                                        "_kb_status_url_fact": url,
+                                        "kibana_status_username": "elastic",
+                                        "kibana_status_password": PASSWORD,
+                                        "kibana_status_validate_certs": False,
+                                        "_kb_status_ca_file_fact": "",
+                                    },
+                                    "no_log": True,
+                                },
+                                {
+                                    "name": "Replay the real readiness tasks",
+                                    "ansible.builtin.include_tasks": str(
+                                        ROOT / "tasks/wait_ready.yml"
+                                    ),
+                                },
+                            ],
+                        }
+                        result = run_playbook(directory, play)
+                        output = result.stdout + result.stderr
+                        self.assertEqual(result.returncode, 0, output)
+                        for stream in (result.stdout, result.stderr, output):
+                            self.assertEqual(stream.count(CANARY), 0, stream)
+                            self.assertEqual(stream.count(PASSWORD), 0, stream)
+                        self.assertEqual(len(requests), 1, requests)
+                        self.assertEqual(
+                            requests[0]["authorization"], "Basic " + CANARY
+                        )
+                        self.assertIn("Ready | Validate Kibana", output)
 
 
 if __name__ == "__main__":

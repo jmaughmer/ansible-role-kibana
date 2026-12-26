@@ -146,6 +146,9 @@ def replay_rescue(relative_path, block_index, original_no_log=False):
                 "kibana_ready_retries": 1,
                 "kibana_ready_delay": 0,
                 "kibana_no_log": False,
+                "_kb_readiness_probe_script": str(
+                    ROOT / "files/kibana_readiness_probe.py"
+                ),
             },
             "tasks": replay_tasks,
         }]

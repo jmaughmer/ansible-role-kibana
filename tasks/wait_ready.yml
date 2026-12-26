@@ -12,36 +12,49 @@
 # CA file and status credentials — are read from hostvars[_kb_wait_host].
 
 - name: "Ready | Wait for Kibana on {{ _kb_wait_host }}"
-  ansible.builtin.uri:
-    url: "{{ hostvars[_kb_wait_host]._kb_status_url_fact }}"
-    url_username: >-
-      {{ hostvars[_kb_wait_host].kibana_status_username
-         if (hostvars[_kb_wait_host].kibana_status_username | default('') | length) > 0
-         else omit }}
-    url_password: >-
-      {{ hostvars[_kb_wait_host].kibana_status_password
-         if (hostvars[_kb_wait_host].kibana_status_password | default('') | length) > 0
-         else omit }}
-    force_basic_auth: "{{ (hostvars[_kb_wait_host].kibana_status_username | default('') | length) > 0 }}"
-    # The CA is installed from inline content or from a path on the host (as
-    # ansible-role-elastic-tls provides it); either way it ends up in this file.
-    ca_path: >-
-      {{ hostvars[_kb_wait_host]._kb_status_ca_file_fact
-         if (hostvars[_kb_wait_host].kibana_status_validate_certs | default(true) | bool)
-            and (hostvars[_kb_wait_host]._kb_status_ca_file_fact | length) > 0 else omit }}
-    validate_certs: "{{ hostvars[_kb_wait_host].kibana_status_validate_certs | default(true) | bool }}"
-    timeout: "{{ kibana_api_timeout }}"
-    status_code: [200, 503]
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_python_interpreter | default('/usr/bin/python3') }}"
+      - "-c"
+      - "{{ lookup('file', _kb_readiness_probe_script) }}"
+    stdin: >-
+      {{ {
+        'url': hostvars[_kb_wait_host]._kb_status_url_fact,
+        'username': hostvars[_kb_wait_host].kibana_status_username | default(''),
+        'password': hostvars[_kb_wait_host].kibana_status_password | default(''),
+        'ca_file': hostvars[_kb_wait_host]._kb_status_ca_file_fact
+          if (hostvars[_kb_wait_host].kibana_status_validate_certs | default(true) | bool)
+             and (hostvars[_kb_wait_host]._kb_status_ca_file_fact | length) > 0 else '',
+        'validate_certs': hostvars[_kb_wait_host].kibana_status_validate_certs | default(true) | bool,
+        'timeout': kibana_api_timeout
+      } | to_json }}
+    stdin_add_newline: true
   delegate_to: "{{ _kb_wait_host }}"
   register: _kb_ready
   until: >-
-    (_kb_ready.status | default(-1)) == 200
-    and (_kb_ready.json.status.overall.level | default('')) == 'available'
+    (_kb_ready.stdout | default('{}') | from_json).ready | default(false) | bool
   retries: "{{ _kb_wait_retries | default(kibana_ready_retries) }}"
   delay: "{{ kibana_ready_delay }}"
+  # The probe always exits successfully and emits only safe metadata.  This
+  # prevents Ansible's verbose retry/error callbacks from exposing raw errors.
+  failed_when: false
+  changed_when: false
   no_log: true
   # Recovery includes must opt in on this task itself: an include-level
   # ignore_errors is not propagated to tasks in the included file.
   ignore_errors: "{{ _kb_wait_recovery | default(false) | bool }}"
   # A skipped probe must not be retried as a failed readiness check.
+  when: not (ansible_check_mode | bool)
+
+- name: "Ready | Validate Kibana on {{ _kb_wait_host }}"
+  ansible.builtin.assert:
+    that:
+      - (_kb_ready.stdout | default('{}') | from_json).status | default(-1) == 200
+      - (_kb_ready.stdout | default('{}') | from_json).ready | default(false) | bool
+    fail_msg: >-
+      Kibana readiness validation failed on {{ _kb_wait_host }};
+      response details were withheld.
+    quiet: true
+  no_log: true
+  ignore_errors: "{{ _kb_wait_recovery | default(false) | bool }}"
   when: not (ansible_check_mode | bool)

@@ -337,11 +337,12 @@ class Kb12FapolicydAtomicTests(unittest.TestCase):
 class Kb13ReadinessTests(unittest.TestCase):
     def test_ready_requires_available_and_tls_policy_is_explicit(self):
         ready = load_yaml("tasks/wait_ready.yml")[0]
-        uri = ready["ansible.builtin.uri"]
-        self.assertEqual(uri["status_code"], [200, 503])
-        self.assertIn("overall.level", ready["until"])
+        probe = ready["ansible.builtin.command"]
+        self.assertIn("_kb_readiness_probe_script", probe["argv"][-1])
+        self.assertIn("validate_certs", probe["stdin"])
+        self.assertIn("ready", ready["until"])
         self.assertNotIn("401", ready["until"])
-        self.assertIn("kibana_status_validate_certs", uri["validate_certs"])
+        self.assertIs(ready["failed_when"], False)
         preflight = load_yaml("tasks/preflight.yml")
         tls = next(
             task for task in preflight
