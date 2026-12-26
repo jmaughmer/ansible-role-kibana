@@ -222,6 +222,20 @@ class Kb04MockedRotationReplayTests(unittest.TestCase):
             self.assertEqual(fixture.state.read_bytes(), fixture.initial_state)
             self.assertFalse(fixture.sentinel.exists(), output)
 
+    def test_missing_keystore_rotation_is_refused_before_any_cli_mutation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = KeystoreReplay(directory)
+            fixture.keystore.unlink()
+            result = fixture.run(NEW_VALUES, running=True)
+            output = result.stdout + result.stderr
+            self.assertNotEqual(result.returncode, 0, output)
+            self.assertIn("Encryption keys changed", output)
+            self.assertEqual(fixture.events(), [], output)
+            self.assertEqual(fixture.add_events(), [], output)
+            self.assertFalse(fixture.keystore.exists(), output)
+            self.assertEqual(fixture.state.read_bytes(), fixture.initial_state)
+            self.assertFalse(fixture.sentinel.exists(), output)
+
     def test_external_encryption_key_drift_is_refused_before_mutation(self):
         with tempfile.TemporaryDirectory() as directory:
             fixture = KeystoreReplay(directory)
