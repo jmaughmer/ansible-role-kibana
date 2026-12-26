@@ -26,6 +26,9 @@ ROOT = Path(__file__).resolve().parents[1]
 CANARY = "ZWxhc3RpYzprYi1wYXNzd29yZC0xMDA="
 PASSWORD = "kb-password-100"
 FOLLOWING_EVENT = "following task executed"
+UPGRADE_CAPTURE = (
+    "Original upgrade task failed; recovery was attempted and error details were withheld."
+)
 
 MOCK_MODULE = '''#!/usr/bin/python3
 from ansible.module_utils.basic import AnsibleModule
@@ -74,7 +77,9 @@ class RescueHandler(BaseHTTPRequestHandler):
             "error": CANARY,
             "authorization": self.headers.get("Authorization"),
         }).encode("utf-8")
-        self.send_response(500)
+        self.send_response(
+            500, message=CANARY if self.server.reason_canary else None
+        )
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -85,9 +90,10 @@ class RescueHandler(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def loopback_failure():
+def loopback_failure(reason_canary=False):
     server = ThreadingHTTPServer(("127.0.0.1", 0), RescueHandler)
     server.requests = []
+    server.reason_canary = reason_canary
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -277,7 +283,10 @@ class RescueSecretAssertions:
             None,
         )
         self.assertIsInstance(captured, str, captured)
-        self.assertIn("500", captured, captured)
+        if recovery_event.startswith("Upgrade |"):
+            self.assertEqual(captured, UPGRADE_CAPTURE, captured)
+        else:
+            self.assertIn("500", captured, captured)
         self.assertNotIn(CANARY, captured)
         self.assertNotIn(PASSWORD, captured)
         self.assertNotIn("ansible_failed_result", captured)
@@ -323,7 +332,7 @@ class Kb02RescueSecretReplayTests(RescueSecretAssertions, unittest.TestCase):
             captured = next(
                 event["captured"] for event in events if "captured" in event
             )
-            self.assertEqual(captured, "HTTP 500 sanitized failure")
+            self.assertEqual(captured, UPGRADE_CAPTURE)
 
 
 class Kb03RescueSecretReplayTests(RescueSecretAssertions, unittest.TestCase):

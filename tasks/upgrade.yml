@@ -182,8 +182,7 @@
       ansible.builtin.set_fact:
         _kb_upgrade_failed_task: "{{ ansible_failed_task.name | default('unknown') }}"
         _kb_upgrade_original_failure: >-
-          {{ ansible_failed_result.msg | default('original upgrade task failed', true) | string
-             | regex_replace('(?is)(https?://|authorization|basic\s+[a-z0-9+/=]+|bearer\s+[a-z0-9+/=]+).*$', '<redacted>') }}
+          Original upgrade task failed; recovery was attempted and error details were withheld.
       no_log: true
 
     - name: Upgrade | Stop every instance to quarantine a failed upgrade
