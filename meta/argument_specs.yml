@@ -1,0 +1,441 @@
+---
+# Public role inputs. Keep these defaults in sync with defaults/main.yml;
+# internal _kb_* values in vars/main.yml are deliberately not part of the interface.
+argument_specs:
+  main:
+    short_description: Install and configure Kibana 9.x with TLS and coordinated restarts.
+    options:
+      kibana_supported_distributions:
+        type: list
+        elements: str
+        default: [RedHat, AlmaLinux, Rocky, Ubuntu]
+        description: Distribution facts accepted by preflight.
+      kibana_version:
+        type: str
+        default: "9.5.4"
+        description: Exact Kibana 9.x.y release to install.
+      kibana_repo_source:
+        type: str
+        choices: [elastic, satellite, none]
+        default: elastic
+        description: Package repository source.
+      kibana_repo_baseurl:
+        type: str
+        default: >-
+          https://artifacts.elastic.co/packages/{{ _kb_major_version }}.x/{{ 'apt' if ansible_facts['os_family'] == 'Debian' else 'yum' }}
+        description: Elastic yum or apt repository URL.
+      kibana_repo_gpgkey:
+        type: str
+        default: https://artifacts.elastic.co/GPG-KEY-elasticsearch
+        description: Elastic repository GPG key URL.
+      kibana_repo_gpgcheck:
+        type: bool
+        default: true
+        description: Require signature verification for Elastic apt sources.
+      kibana_repo_gpgkey_checksum:
+        type: str
+        default: ""
+        description: Optional sha256:<hex> checksum for the repository key.
+      kibana_repo_gpgkey_rotate:
+        type: bool
+        default: false
+        description: Allow deliberate repository keyring replacement.
+      kibana_satellite_repo_id:
+        type: str
+        default: ""
+        description: Satellite repository ID for satellite mode.
+      kibana_satellite_repo_state:
+        type: str
+        choices: [unmanaged, enabled, disabled]
+        default: unmanaged
+        description: Desired Satellite repository enabled state.
+      kibana_satellite_repo_overrides:
+        type: dict
+        default: {}
+        description: Satellite repo-override content settings.
+      kibana_satellite_refresh:
+        type: bool
+        default: true
+        description: Refresh subscription-manager repositories when needed.
+      kibana_satellite_gpgkey:
+        type: str
+        default: ""
+        description: Optional Satellite repository GPG key URL or host path.
+      kibana_package_version_check:
+        type: bool
+        default: true
+        description: Check that the requested package version is available.
+      kibana_extra_packages:
+        type: list
+        elements: str
+        default: []
+        description: Additional distribution packages to install.
+      kibana_group:
+        type: str
+        default: kibana
+        description: Inventory group containing every deployment instance.
+      kibana_home:
+        type: path
+        default: /usr/share/kibana
+        description: Kibana installation directory.
+      kibana_conf_dir:
+        type: path
+        default: /etc/kibana
+        description: Kibana configuration directory.
+      kibana_path_data:
+        type: path
+        default: /var/lib/kibana
+        description: Kibana data directory.
+      kibana_log_dir:
+        type: path
+        default: /var/log/kibana
+        description: Kibana log directory.
+      kibana_ssl_dir:
+        type: path
+        default: /etc/kibana/certs
+        description: Directory for installed TLS material.
+      kibana_server_name:
+        type: str
+        default: "{{ inventory_hostname }}"
+        description: Kibana server.name value.
+      kibana_server_host:
+        type: str
+        default: 0.0.0.0
+        description: Kibana server.host value.
+      kibana_server_port:
+        type: int
+        default: 5601
+        description: Kibana HTTP port.
+      kibana_server_public_base_url:
+        type: str
+        default: "https://{{ inventory_hostname }}:{{ kibana_server_port }}"
+        description: Public URL users use to reach Kibana.
+      kibana_server_base_path:
+        type: str
+        default: ""
+        description: Kibana server.basePath value.
+      kibana_server_rewrite_base_path:
+        type: bool
+        default: false
+        description: Enable server.rewriteBasePath.
+      kibana_server_ssl_enabled:
+        type: bool
+        default: true
+        description: Serve Kibana HTTPS directly rather than behind TLS termination.
+      kibana_ssl_certificate_name:
+        type: str
+        default: "{{ inventory_hostname }}"
+        description: ssl_certificates entry used for the server key and certificate.
+      kibana_ssl_ca_certificate:
+        type: str
+        default: ""
+        description: PEM CA trusted for Kibana and Elasticsearch connections.
+      kibana_ssl_ca_certificate_path:
+        type: path
+        default: ""
+        description: Host path to a PEM CA certificate.
+      kibana_default_node_roles:
+        type: list
+        elements: str
+        default: [background_tasks, ui]
+        description: Default Kibana node roles for an instance.
+      kibana_node_roles:
+        type: list
+        elements: str
+        description: Per-host Kibana node roles; overrides the default when set.
+      kibana_elasticsearch_group:
+        type: str
+        default: elasticsearch
+        description: Inventory group used to construct Elasticsearch hosts.
+      kibana_elasticsearch_port:
+        type: int
+        default: 9200
+        description: Elasticsearch HTTPS port.
+      kibana_elasticsearch_hosts:
+        type: list
+        elements: str
+        default: >-
+          {{ groups[kibana_elasticsearch_group] | default([])
+             | map('regex_replace', '^', 'https://') | map('regex_replace', '$', ':' ~ kibana_elasticsearch_port) | list }}
+        description: Elasticsearch base URLs used by Kibana.
+      kibana_elasticsearch_ca_certificate:
+        type: str
+        default: ""
+        description: PEM CA trusted for Elasticsearch HTTP connections.
+      kibana_elasticsearch_ca_certificate_path:
+        type: path
+        default: ""
+        description: Host path to the Elasticsearch CA certificate.
+      kibana_elasticsearch_ssl_verification_mode:
+        type: str
+        choices: [full, certificate, none]
+        default: full
+        description: Elasticsearch TLS verification mode.
+      kibana_elasticsearch_auth:
+        type: str
+        choices: [service_account_token, basic]
+        default: service_account_token
+        description: Elasticsearch authentication method.
+      kibana_elasticsearch_service_account_token:
+        type: str
+        default: ""
+        description: Service account token for elastic/kibana.
+      kibana_elasticsearch_username:
+        type: str
+        default: kibana_system
+        description: Basic-auth Elasticsearch username.
+      kibana_elasticsearch_password:
+        type: str
+        default: ""
+        description: Basic-auth Elasticsearch password.
+      kibana_elasticsearch_manage_password:
+        type: bool
+        default: false
+        description: Set the basic-auth password through Elasticsearch when needed.
+      kibana_elasticsearch_admin_username:
+        type: str
+        default: elastic
+        description: Admin username used for password recovery.
+      kibana_elasticsearch_admin_password:
+        type: str
+        default: ""
+        description: Admin password used for password recovery.
+      kibana_elasticsearch_check:
+        type: bool
+        default: true
+        description: Check Elasticsearch connectivity, credentials and compatibility.
+      kibana_elasticsearch_request_timeout:
+        type: int
+        default: 30000
+        description: Elasticsearch request timeout in milliseconds.
+      kibana_elasticsearch_shard_timeout:
+        type: int
+        default: 30000
+        description: Elasticsearch shard timeout in milliseconds.
+      kibana_elasticsearch_ping_timeout:
+        type: int
+        default: 30000
+        description: Elasticsearch ping timeout in milliseconds.
+      kibana_security_encryption_key:
+        type: str
+        default: ""
+        description: Security encryption key shared by every instance.
+      kibana_encrypted_saved_objects_encryption_key:
+        type: str
+        default: ""
+        description: Saved-object encryption key shared by every instance.
+      kibana_reporting_encryption_key:
+        type: str
+        default: ""
+        description: Optional reporting encryption key shared by every instance.
+      kibana_session_idle_timeout:
+        type: str
+        default: 8h
+        description: Kibana session idle timeout.
+      kibana_session_lifespan:
+        type: str
+        default: 30d
+        description: Kibana session maximum lifespan.
+      kibana_auth_providers:
+        type: dict
+        default: {}
+        description: Authentication providers rendered in kibana.yml.
+      kibana_keystore_entries:
+        type: dict
+        default: {}
+        description: Additional secure settings stored in the keystore.
+      kibana_keystore_purge:
+        type: bool
+        default: false
+        description: Remove unmanaged keystore entries during reconciliation.
+      kibana_max_old_space_size_mb:
+        type: raw
+        default: ""
+        description: Node.js heap size in MB, or an empty string for the default.
+      kibana_log_level:
+        type: str
+        default: info
+        description: Kibana logging level.
+      kibana_log_file:
+        type: path
+        default: "{{ kibana_log_dir }}/kibana.log"
+        description: Kibana log file path.
+      kibana_log_rolling_size:
+        type: str
+        default: 100mb
+        description: Kibana log rolling size.
+      kibana_log_rolling_files:
+        type: int
+        default: 7
+        description: Number of rolled Kibana log files.
+      kibana_telemetry_opt_in:
+        type: bool
+        default: false
+        description: Kibana telemetry opt-in setting.
+      kibana_settings_extra:
+        type: dict
+        default: {}
+        description: Additional flat kibana.yml settings.
+      kibana_environment:
+        type: dict
+        default: {}
+        description: Additional service environment settings.
+      kibana_systemd_limit_nofile:
+        type: int
+        default: 65535
+        description: systemd LimitNOFILE value for Kibana.
+      kibana_manage_firewall:
+        type: bool
+        default: true
+        description: Manage firewall rules for the Kibana port.
+      kibana_firewall_zone:
+        type: str
+        default: public
+        description: firewalld zone for managed rules.
+      kibana_firewall_ports:
+        type: list
+        elements: str
+        default: []
+        description: Additional firewalld port rules.
+      kibana_firewall_services:
+        type: list
+        elements: str
+        default: []
+        description: Additional firewalld service names.
+      kibana_restart_on_change:
+        type: bool
+        default: true
+        description: Restart instances after configuration changes.
+      kibana_force_restart:
+        type: bool
+        default: false
+        description: Force a coordinated restart even without changes.
+      kibana_restart_batch_size:
+        type: int
+        default: 1
+        description: Number of instances restarted per rolling batch.
+      kibana_restart_pause_seconds:
+        type: int
+        default: 0
+        description: Pause between rolling restart batches.
+      kibana_status_check_host:
+        type: str
+        default: "{{ inventory_hostname }}"
+        description: Host used by the Kibana readiness probe.
+      kibana_status_username:
+        type: str
+        default: ""
+        description: Optional readiness-probe username.
+      kibana_status_password:
+        type: str
+        default: ""
+        description: Optional readiness-probe password.
+      kibana_status_validate_certs:
+        type: bool
+        default: true
+        description: Verify certificates during readiness checks.
+      kibana_ready_retries:
+        type: int
+        default: 60
+        description: Readiness probe retry count.
+      kibana_ready_delay:
+        type: int
+        default: 5
+        description: Delay between readiness probe attempts.
+      kibana_migration_retries:
+        type: int
+        default: 360
+        description: Retry count while waiting for saved-object migrations.
+      kibana_upgrade_allow_partial:
+        type: bool
+        default: false
+        description: Allow an upgrade with stopped instances outside the play.
+      kibana_stop_retries:
+        type: int
+        default: 60
+        description: Retry count while waiting for instances to stop.
+      kibana_stop_delay:
+        type: int
+        default: 5
+        description: Delay between stop checks.
+      kibana_selinux_manage:
+        type: str
+        choices: [auto, "true", "false", "yes", "no"]
+        default: auto
+        description: SELinux context management policy.
+      kibana_selinux_data_type:
+        type: str
+        default: var_lib_t
+        description: SELinux type for the Kibana data directory.
+      kibana_selinux_log_type:
+        type: str
+        default: var_log_t
+        description: SELinux type for the Kibana log directory.
+      kibana_selinux_fcontexts:
+        type: dict
+        default: {}
+        description: Additional SELinux file-context mappings.
+      kibana_fapolicyd_trust:
+        type: str
+        choices: [auto, "true", "false", "yes", "no"]
+        default: auto
+        description: fapolicyd trust management policy.
+      kibana_fapolicyd_trust_paths:
+        type: list
+        elements: str
+        default: []
+        description: Additional paths trusted by fapolicyd.
+      kibana_fapolicyd_trust_file:
+        type: str
+        default: ansible-kibana
+        description: Name of the managed fapolicyd trust file.
+      kibana_fapolicyd_force_trust:
+        type: bool
+        default: false
+        description: Deprecated compatibility flag for fapolicyd trust refreshes.
+      kibana_server_ssl_supported_protocols:
+        type: list
+        elements: str
+        default: []
+        description: TLS protocols served by Kibana.
+      kibana_server_ssl_cipher_suites:
+        type: list
+        elements: str
+        default: []
+        description: TLS cipher suites served by Kibana.
+      kibana_task_retries:
+        type: int
+        default: 3
+        description: Retries for downloads and Elasticsearch calls.
+      kibana_task_delay:
+        type: int
+        default: 15
+        description: Delay between task retries.
+      kibana_download_async_timeout:
+        type: int
+        default: 3600
+        description: Maximum async package-download run time in seconds.
+      kibana_download_async_poll:
+        type: int
+        default: 15
+        description: Async package-download poll interval in seconds.
+      kibana_repo_timeout:
+        type: int
+        default: 120
+        description: dnf repository per-request timeout in seconds.
+      kibana_repo_retries:
+        type: int
+        default: 10
+        description: dnf repository download retries.
+      kibana_dnf_lock_timeout:
+        type: int
+        default: 300
+        description: dnf lock wait timeout in seconds.
+      kibana_api_timeout:
+        type: int
+        default: 30
+        description: HTTP timeout for Elasticsearch and status requests.
+      kibana_no_log:
+        type: bool
+        default: true
+        description: Suppress credential-bearing task output.

@@ -467,6 +467,7 @@ too, keeping only its profile and shared memory in `/tmp` and `/dev/shm`.
 ## Variables
 
 [`defaults/main.yml`](defaults/main.yml) documents every variable.
+[`meta/argument_specs.yml`](meta/argument_specs.yml) declares the public role interface.
 
 ## Testing
 
@@ -485,8 +486,8 @@ ansible-role-elastic-tls leaves them. The sequence is:
 2. **check**: converge in check mode on the installed hosts, which must not fail;
 3. **side effect** ([`side_effect.yml`](molecule/default/side_effect.yml)):
    - a `kibana.yml` change restarts both instances, one per batch;
-   - a keystore change with `kibana_restart_on_change: false` is recorded and flagged, but
-     restarts nothing;
+   - a non-encryption keystore change with `kibana_restart_on_change: false` is recorded and
+     flagged, but restarts nothing;
    - `kibana_force_restart` restarts both;
 4. **verify** ([`verify.yml`](molecule/default/verify.yml)):
    - Kibana is running and enabled at the default version;
@@ -511,8 +512,26 @@ directory documents the lab itself.
 /root/labnet/mlab test -s default               # parallel-safe run on the control machine
 ```
 
-`LAB_TEMPLATE` picks the fleet template every VM is cloned from (default `template-alma9`). Other
-roles' runs share the lab side by side in any case.
+All connection details remain in the driver's secrets file on the control machine. The environment
+overrides accepted by `molecule.yml` are:
+
+| Override | Default / purpose |
+|---|---|
+| `LAB_PROXMOX_SECRETS` | `/root/.config/molecule/proxmox-secrets.yml`; the driver's Proxmox secrets file |
+| `LAB_NODE` | `galactica`; Proxmox node |
+| `LAB_SSH_USER` | `labadmin`; SSH sudo user on the clones |
+| `LAB_SSH_KEY` | `/root/.ssh/id_ed25519`; SSH private key |
+| `LAB_FULL` | `true`; request full clones |
+| `LAB_POOL` | `testlab`; Proxmox storage pool |
+| `LAB_STORAGE` | `galactica-fast`; Proxmox storage |
+| `LAB_TIMEOUT` | `300`; driver timeout in seconds |
+| `LAB_TEMPLATE` | `template-alma9`; fleet template cloned for every VM |
+
+`MLAB_RESUME=1` tells `mlab` to resume the VMIDs from its previous run instead of claiming new ones.
+Other roles' runs share the lab side by side in any case. `mlab` claims VMIDs only from **9400–9499**
+(9350 is reserved for lab-demo), exports them as `LAB_VMID_0`, `LAB_VMID_1` and `LAB_VMID_2`, and
+creates an isolated ephemeral directory per run. The scenario fails closed when any required VMID is
+absent; never hand-pick VMIDs or provide Molecule fallbacks.
 
 Lint with `yamllint .` and `ansible-lint` (configured by [`.yamllint`](.yamllint) and
 [`.ansible-lint`](.ansible-lint)). There is no GitHub Actions workflow; run the lint and Molecule

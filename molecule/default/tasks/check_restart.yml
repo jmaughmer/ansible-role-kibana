@@ -17,6 +17,7 @@
       On {{ inventory_hostname }} Kibana's PID went from {{ test_pid_before }} to
       {{ test_unit.status.MainPID }} ({{ test_unit.status.ActiveState }}); expected
       {{ 'a restart' if test_restarted else 'the same process' }}.
+    quiet: true
 
 - name: Remember the PID
   ansible.builtin.set_fact:

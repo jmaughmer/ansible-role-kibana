@@ -3,9 +3,10 @@
 # Each step applies the role with different settings and checks which
 # instances were restarted:
 #   1. a kibana.yml change: a rolling restart, one instance per batch;
-#   2. a keystore change with kibana_restart_on_change: false: noticed, but
-#      nothing restarts;
-#   3. the converge settings with kibana_force_restart: both restart.
+#   2. a non-encryption keystore change with kibana_restart_on_change: false:
+#      noticed, but nothing restarts (encryption-key rotation remains guarded by KB-04);
+#   3. the converge settings with kibana_force_restart: both restart, and the
+#      temporary keystore entry is purged.
 # verify.yml then sees the converge settings again.
 - name: Record the state before any change
   hosts: all
@@ -38,6 +39,7 @@
         that:
           - hostvars[ansible_play_hosts | first]._kb_roll_batches == ansible_play_hosts | batch(1) | list
         fail_msg: "Restart plan: {{ hostvars[ansible_play_hosts | first]._kb_roll_batches }}"
+        quiet: true
       run_once: true
 
     - name: Check the setting was written
@@ -50,7 +52,7 @@
       vars:
         test_restarted: true
 
-- name: Change an encryption key without restarting
+- name: Change a non-encryption keystore entry without restarting
   hosts: kibana
   gather_facts: false
   tasks:
@@ -59,32 +61,39 @@
         src: /etc/kibana/.ansible-keystore-state.json
       register: test_state_before
       no_log: true
+      diff: false
 
     - name: Apply the role
       ansible.builtin.include_role:
         name: "{{ test_role_dir }}"
       vars:
         kibana_restart_on_change: false
-        kibana_reporting_encryption_key: molecule-rotated-reporting-key-0123456789
+        kibana_keystore_purge: true
+        kibana_keystore_entries:
+          molecule.test: molecule-non-encryption-keystore-value
 
     - name: Read the keystore state again
       ansible.builtin.slurp:
         src: /etc/kibana/.ansible-keystore-state.json
       register: test_state_after
       no_log: true
+      diff: false
 
     - name: Check the change was recorded and flagged, but nothing was restarted
       no_log: true
+      diff: false
       vars:
         test_before: "{{ (test_state_before.content | b64decode | from_json).entries }}"
         test_after: "{{ (test_state_after.content | b64decode | from_json).entries }}"
       ansible.builtin.assert:
         that:
-          - test_after['xpack.reporting.encryptionKey'] != test_before['xpack.reporting.encryptionKey']
-          - test_after | dict2items | rejectattr('key', 'equalto', 'xpack.reporting.encryptionKey') | list
-            == test_before | dict2items | rejectattr('key', 'equalto', 'xpack.reporting.encryptionKey') | list
+          - test_after['molecule.test'] is defined
+          - test_after['molecule.test'] != test_before.get('molecule.test', '')
+          - test_after | dict2items | rejectattr('key', 'equalto', 'molecule.test') | list
+            == test_before | dict2items | rejectattr('key', 'equalto', 'molecule.test') | list
           - _kb_restart_required | bool
           - not (_kb_needs_rolling | bool)
+        quiet: true
 
     - name: Check no instance was restarted
       ansible.builtin.include_tasks: tasks/check_restart.yml
@@ -100,6 +109,8 @@
         name: "{{ test_role_dir }}"
       vars:
         kibana_force_restart: true
+        kibana_keystore_purge: true
+        kibana_keystore_entries: {}
 
     - name: Check every instance was restarted
       ansible.builtin.include_tasks: tasks/check_restart.yml
